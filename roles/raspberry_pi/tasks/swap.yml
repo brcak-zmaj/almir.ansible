@@ -16,7 +16,7 @@
 
 - name: Disable swap if it exists and should be disabled
   ansible.builtin.command: swapoff "{{ item }}"
-  loop: "{{ swap_status.stdout_lines | map('regex_replace', '^.*?\\s+(\\S+)$', '\\1') | list | select('match', '^/') | list }}"
+  loop: "{{ swap_status.stdout_lines | map('regex_replace', '^(\\S+)\\s.*$', '\\1') | list | select('match', '^/') | list }}"
   when:
     - not rpi_swap_enable | bool
     - swap_status.rc == 0
