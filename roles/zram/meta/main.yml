@@ -1,9 +1,9 @@
 ---
 galaxy_info:
   author: Almir Zohorovic
-  description: Manage Linux memory compression using zram via systemd zram-generator
+  description: Compressed swap in memory with zram and systemd zram-generator.
   license: GPL-3.0-or-later
-  min_ansible_version: "2.9"
+  min_ansible_version: "2.16"
   platforms:
     - name: Fedora
       versions:
@@ -21,6 +21,7 @@ galaxy_info:
       versions:
         - bullseye
         - bookworm
+        - trixie
     - name: Ubuntu
       versions:
         - focal
@@ -35,5 +36,4 @@ galaxy_info:
     - compression
     - performance
 
-collections:
-  - ansible.builtin
+dependencies: []

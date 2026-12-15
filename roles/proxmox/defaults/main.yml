@@ -1,137 +1,203 @@
 ---
-# Ansible Managed Header (timestamp will be added when template is rendered)
-ansible_managed: "ansible managed"
+# Every setting of the proxmox role. Override any of them in your playbook or
+# inventory; nothing here needs to be edited inside the role.
 
-# VZDump Configuration
-tmpdir: /dev/shm
-bwlimit: 35000
-ionice: 5
+# =============================================================================
+# APT repositories
+# =============================================================================
+# false: the role does not touch any repository file.
+proxmox_manage_repositories: true
 
-# PVE Repository Configuration
-pve_repo_type: no-subscription
-pve_install_ucode: true
-pve_reboot_for_ucode: false
+# A repository that is switched off is written with "Enabled: false", the same
+# way the web UI does it, so it can be switched back on at any time.
+# Subscribers: set proxmox_repo_enterprise_enabled: true and
+# proxmox_repo_no_subscription_enabled: false.
+proxmox_repo_enterprise_enabled: false
+proxmox_repo_no_subscription_enabled: true
+proxmox_repo_test_enabled: false
+proxmox_repo_ceph_enabled: false
 
-# CPU Configuration
-pve_set_cpu: no
-pve_cpu_governor: performance
+proxmox_repo_ceph_release: tentacle
+# enterprise, no-subscription or test
+proxmox_repo_ceph_component: no-subscription
 
-# ZFS ARC Configuration
-# ARC values are calculated automatically based on RAM size
-# Formula by RAM tier:
-#   - <=16GB:   min = 512MB,    max = 512MB
-#   - 16-32GB:  min = 1GB,      max = 1GB
-#   - 32-64GB:  min = RAM/16,   max = RAM/8
-#   - >64GB:    min = RAM/8,    max = RAM/2 (aggressive caching for high-RAM VM hosts)
-# These values will be calculated in the zfs-tune.yml task
+proxmox_repo_suite: "{{ ansible_facts['distribution_release'] }}"
+proxmox_repo_mirror: http://download.proxmox.com/debian
+proxmox_repo_enterprise_mirror: https://enterprise.proxmox.com/debian
+proxmox_repo_signed_by: /usr/share/keyrings/proxmox-archive-keyring.gpg
 
-# ZFS Scrub Schedule Configuration
-# Default: Second Sunday of every month at 00:24 (12:24 AM)
-# Format: minute hour day-of-month month day-of-week
-# The cron job runs between days 8-14 to catch the second Sunday
-# Safe values:
-#   - minute: 0-59 (default: 0)
-#   - hour: 0-23 (default: 0 = midnight)
-#   - day range: 1-7 (first week), 8-14 (second week), 15-21 (third week), 22-28 (fourth week)
-#   - Recommended: Keep on second Sunday (8-14) to avoid first Sunday conflicts
-#   - Can change hour to off-peak times (e.g., 2 = 2 AM, 3 = 3 AM)
-pve_zfs_scrub_enable: true
-pve_zfs_scrub_minute: "24"         # Minute (0-59) - default: 24 (matches Debian/Proxmox default)
-pve_zfs_scrub_hour: "0"            # Hour (0-23) - default: 0 (midnight), safe: 0-6 (off-peak)
-pve_zfs_scrub_day_start: "8"       # Day range start (1-31) - default: 8 (second week start)
-pve_zfs_scrub_day_end: "14"        # Day range end (1-31) - default: 14 (second week end)
-# Note: The cron job checks if it's Sunday, so it only runs on the Sunday within the day range
+proxmox_debian_mirror: http://deb.debian.org/debian/
+proxmox_debian_security_mirror: http://security.debian.org/debian-security/
+proxmox_debian_components: main contrib non-free-firmware
+proxmox_debian_signed_by: /usr/share/keyrings/debian-archive-keyring.gpg
 
-# Cluster Configuration (optional - for /etc/hosts setup)
-proxmox_ve__cluster_ip: "{{ ansible_default_ipv4.address | default(ansible_all_ipv4_addresses[0] | default('127.0.0.1')) }}"
+# The files written to /etc/apt/sources.list.d/<name>.sources. Remove an entry
+# to leave that file alone, add entries for your own repositories, or replace
+# the whole list. Stanza keys: types (default deb), uris, suites, components,
+# signed_by, enabled.
+proxmox_repositories:
+  - name: debian
+    stanzas:
+      - uris: "{{ proxmox_debian_mirror }}"
+        suites: "{{ proxmox_repo_suite }} {{ proxmox_repo_suite }}-updates"
+        components: "{{ proxmox_debian_components }}"
+        signed_by: "{{ proxmox_debian_signed_by }}"
+        enabled: true
+      - uris: "{{ proxmox_debian_security_mirror }}"
+        suites: "{{ proxmox_repo_suite }}-security"
+        components: "{{ proxmox_debian_components }}"
+        signed_by: "{{ proxmox_debian_signed_by }}"
+        enabled: true
+  - name: pve-enterprise
+    stanzas:
+      - uris: "{{ proxmox_repo_enterprise_mirror }}/pve"
+        suites: "{{ proxmox_repo_suite }}"
+        components: pve-enterprise
+        signed_by: "{{ proxmox_repo_signed_by }}"
+        enabled: "{{ proxmox_repo_enterprise_enabled }}"
+  - name: proxmox
+    stanzas:
+      - uris: "{{ proxmox_repo_mirror }}/pve"
+        suites: "{{ proxmox_repo_suite }}"
+        components: pve-no-subscription
+        signed_by: "{{ proxmox_repo_signed_by }}"
+        enabled: "{{ proxmox_repo_no_subscription_enabled }}"
+  - name: pve-test
+    stanzas:
+      - uris: "{{ proxmox_repo_mirror }}/pve"
+        suites: "{{ proxmox_repo_suite }}"
+        components: pve-test
+        signed_by: "{{ proxmox_repo_signed_by }}"
+        enabled: "{{ proxmox_repo_test_enabled }}"
+  - name: ceph
+    stanzas:
+      - uris: >-
+          {{ (proxmox_repo_ceph_component == 'enterprise')
+             | ternary(proxmox_repo_enterprise_mirror, proxmox_repo_mirror) }}/ceph-{{ proxmox_repo_ceph_release }}
+        suites: "{{ proxmox_repo_suite }}"
+        components: "{{ proxmox_repo_ceph_component }}"
+        signed_by: "{{ proxmox_repo_signed_by }}"
+        enabled: "{{ proxmox_repo_ceph_enabled }}"
 
-# GPU Passthrough Configuration
-pve_gpu_passthrough_enable: true
-pve_gpu_vendor_id: "10de:13ba"
-pve_gpu_audio_id: "10de:0fbc"
-pve_gpu_passthrough_vm_id: 105
+# Repository files to delete, for example .list files left over from an
+# upgrade that duplicate the .sources files above.
+proxmox_repo_absent_files: []
 
-# IOMMU GRUB Parameters (for GPU passthrough)
-pve_iommu_grub_params:
-  - "intel_iommu=on"              # Enable Intel IOMMU
-  - "iommu=pt"                    # Pass-through mode (better performance)
-  - "pcie_acs_override=downstream,multifunction"  # Override ACS for GPU passthrough
-  - "nofb"                        # Disable framebuffer
-  - "nomodeset"                   # Disable kernel mode setting
-  - "video=vesafb:off,efifb:off"  # Disable VESA and EFI framebuffer
+# =============================================================================
+# Host
+# =============================================================================
+# true: keep "<ip> <fqdn> <hostname>" in /etc/hosts; Proxmox needs the hostname
+# to resolve to the node address. The installer writes this line already. On a
+# node with several networks, set proxmox_node_ip.
+proxmox_manage_hosts_entry: false
+proxmox_node_ip: "{{ ansible_facts['default_ipv4']['address'] }}"
 
-# VM/LXC Configuration Deployment
-pve_deploy_vm_configs: false         # Set to true to deploy VM/LXC configs from files/vm_configs/ and files/lxc_configs/
+# Extra packages to install, for example [htop, iotop, iperf3].
+proxmox_system_packages: []
 
-# System Packages
-pve_system_packages:
-  # Download utilities
-  - aria2                    # Multi-protocol download utility with resume support
-  - wget                     # Command-line file downloader
-  - curl                     # Command-line tool for transferring data (used by many scripts)
-  - unzip                    # Extract ZIP archives
-  - zip                      # Create ZIP archives
-  
-  # Network utilities and monitoring
-  - ipset                    # IP set administration (for firewall rules)
-  - iperf                    # Network performance testing tool
-  - iftop                    # Real-time network bandwidth monitoring
-  - iotop                    # Real-time I/O monitoring (disk usage per process)
-  - htop                     # Interactive process viewer (better than top)
-  
-  # System utilities
-  - nano                     # Simple text editor
-  - build-essential          # Essential build tools (gcc, make, etc.) - needed for compiling
-  
-  # Network configuration
-  
-  # Security and encryption
-  - haveged                  # Entropy daemon (improves random number generation)
-  
-  # Package management
-  
-  # Time synchronization
-  
-  # Storage
-  - zfsutils-linux          # ZFS utilities (zfs, zpool commands)
-  - cifs-utils              # SMB/CIFS client utilities (for mounting network shares)
+proxmox_install_microcode: true
 
-# ISO Configuration
+# Empty: CPU frequency scaling is left alone. Otherwise a governor name such as
+# performance or schedutil.
+proxmox_cpu_governor: ""
+
+# =============================================================================
+# Upgrades
+# =============================================================================
+# true: run a full upgrade (apt dist-upgrade, as Proxmox requires) on every run.
+proxmox_upgrade: false
+# true: reboot when the upgrade installed a newer kernel. Cluster nodes reboot
+# one at a time: run the play with "serial: 1".
+proxmox_upgrade_reboot: false
+proxmox_upgrade_reboot_timeout: 1800
+
+# =============================================================================
+# KSM (kernel same-page merging)
+# =============================================================================
+proxmox_ksm_tuning_enabled: false
+# The first tier whose max_ram_gb is not below the host's RAM applies.
+proxmox_ksm_tiers:
+  - {max_ram_gb: 16, thres_coef: 50, sleep_msec: 80}
+  - {max_ram_gb: 32, thres_coef: 40, sleep_msec: 60}
+  - {max_ram_gb: 64, thres_coef: 30, sleep_msec: 40}
+  - {max_ram_gb: 128, thres_coef: 20, sleep_msec: 20}
+  - {max_ram_gb: 1048576, thres_coef: 10, sleep_msec: 10}
+proxmox_ksm_tier: >-
+  {{ proxmox_ksm_tiers
+     | selectattr('max_ram_gb', 'ge', (ansible_facts['memtotal_mb'] / 1024) | int)
+     | first }}
+proxmox_ksm_thres_coef: "{{ proxmox_ksm_tier.thres_coef }}"
+proxmox_ksm_sleep_msec: "{{ proxmox_ksm_tier.sleep_msec }}"
+
+# =============================================================================
+# Backup defaults (/etc/vzdump.conf)
+# =============================================================================
+# Empty: the file is left alone. Otherwise every key/value is written to it, for
+# example {bwlimit: 35000, ionice: 5}.
+proxmox_vzdump_options: {}
+
+# =============================================================================
+# Web UI "No valid subscription" notice
+# =============================================================================
+# true: patch the notice out and keep it out after package upgrades.
+# false: remove the patch and restore the packaged file.
+proxmox_remove_subscription_notice: false
+
+# =============================================================================
+# ISO images and container templates
+# =============================================================================
 proxmox_iso_dir: /var/lib/vz/template/iso
-proxmox_iso_urls: 
-  - 'https://releases.ubuntu.com/24.04.3/ubuntu-24.04.3-live-server-amd64.iso'
+# URLs to download. A file already in proxmox_iso_dir under the URL's file
+# name is not downloaded again.
+proxmox_iso_urls: []
+# A named catalog to choose from, for example in a job survey:
+#   - {name: 'Debian 13', url: 'https://...iso'}
+# When proxmox_iso_selected_names is not empty it replaces proxmox_iso_urls.
+proxmox_iso_catalog: []
+proxmox_iso_selected_names: []
+# File names to delete from proxmox_iso_dir.
+proxmox_iso_remove: []
 
-proxmox_iso_remove: []  # List of ISO filenames to manually remove (e.g., ['old-iso.iso'])
+proxmox_lxc_storage: local
+# Exact template file names, as `pveam available` prints them.
+proxmox_lxc_templates: []
+# Template families, for example debian-13-standard. The newest version of each
+# is downloaded. When not empty it replaces proxmox_lxc_templates.
+proxmox_lxc_template_families: []
+# File names to delete.
+proxmox_lxc_remove: []
 
-# LXC Template Configuration
-proxmox_lxc_storage: local  # Storage ID where LXC templates are stored (check with: pveam list <storage>)
-proxmox_lxc_templates: 
-  - 'system/debian-12-standard_12.12-1_amd64.tar.zst'
-  - 'system/ubuntu-22.04-standard_22.04-1_amd64.tar.zst'
-   
-proxmox_lxc_remove: []  # List of LXC template filenames to manually remove (just the filename, e.g., ['debian-12-standard_12.12-1_amd64.tar.zst'])
+# =============================================================================
+# Access control: roles, groups, users, API tokens and permissions
+# =============================================================================
+# Only what is listed here is managed. Removal needs an explicit state: absent.
+# Access control is cluster-wide: in a cluster it is applied from one node.
+#
+# proxmox_roles:
+#   - {roleid: PowerOnly, privs: [VM.Audit, VM.PowerMgmt]}
+# proxmox_groups:
+#   - {groupid: admins, comment: Full administrators}
+# proxmox_users:
+#   - userid: alice@pve
+#     groups: [admins]
+#     comment: Alice            # also: email, firstname, lastname, enable, expire
+#     password: "{{ lookup('ansible.builtin.env', 'ALICE_PW') }}"
+#     update_password: false    # false: set only when the user is created
+# proxmox_tokens:
+#   - {userid: alice@pve, tokenid: cli, privsep: true, comment: CLI access}
+#     # privsep true: the token has only the rights granted to both the token
+#     # and its user. privsep false: the token has all the rights of its user.
+# proxmox_acls:
+#   - {path: /, role: Administrator, group: admins}
+#   - {path: /, role: PVEAuditor, user: bob@pve, propagate: true}
+#   - {path: /vms, role: PVEVMUser, token: 'alice@pve!cli'}
+proxmox_roles: []
+proxmox_groups: []
+proxmox_users: []
+proxmox_tokens: []
+proxmox_acls: []
 
-# -------------------------
-# PVE Exporter Configuration
-# -------------------------
-# Enable/disable the Prometheus PVE exporter installation
-pve_exporter_enable: false
-
-# PVE API user for the exporter (format: user@realm)
-pve_exporter_user: "prometheus@pve"
-
-# Token name for API authentication
-pve_exporter_token_name: "exporter"
-
-# Python virtual environment path for the exporter
-pve_exporter_venv: "/opt/pve-exporter"
-
-# Listen address for the exporter (format: host:port)
-pve_exporter_listen: "0.0.0.0:9221"
-
-# SSL verification for PVE API connections
-pve_exporter_verify_ssl: false
-
-# Force token recreation (set to true to regenerate token on each run)
-pve_exporter_force_token_recreate: false
-
+# A token secret can be read only when the token is created. It is saved here,
+# readable by root only, as <userid>.<tokenid>.token. The default is inside the
+# cluster file system, so every node of a cluster can read it.
+proxmox_token_secret_dir: /etc/pve/priv/tokens

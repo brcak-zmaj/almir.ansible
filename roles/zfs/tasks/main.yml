@@ -1,0 +1,89 @@
+---
+- name: Check that OpenZFS is installed
+  ansible.builtin.command: zfs version
+  register: zfs_version
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [zfs]
+
+- name: Stop if OpenZFS is missing
+  ansible.builtin.assert:
+    that: zfs_version.rc == 0
+    fail_msg: OpenZFS is not installed on this host. Install it first, or leave the zfs role out.
+    quiet: true
+  tags: [zfs]
+
+- name: Configure the kernel module
+  ansible.builtin.import_tasks: module.yml
+  when: zfs_manage_module_options | bool
+  tags: [zfs, zfs_module]
+
+- name: Configure kernel memory settings
+  ansible.builtin.import_tasks: sysctl.yml
+  tags: [zfs, zfs_sysctl]
+
+- name: Configure pools and datasets
+  ansible.builtin.import_tasks: pools.yml
+  tags: [zfs, zfs_pools]
+
+# Read after the pools task, so that a pool created there is scheduled too.
+- name: List the pools to schedule
+  ansible.builtin.command: zpool list -H -o name
+  register: zfs_pool_names
+  changed_when: false
+  check_mode: false
+  tags: [zfs, zfs_scrub, zfs_trim]
+
+- name: Schedule scrubs
+  ansible.builtin.include_tasks:
+    file: schedule.yml
+    apply:
+      tags: [zfs, zfs_scrub]
+  vars:
+    zfs_schedule_kind: scrub
+    zfs_schedule_calendar: "{{ zfs_scrub_schedule }}"
+    zfs_schedule_enabled: "{{ zfs_scrub_enabled }}"
+    zfs_schedule_pools: >-
+      {{ zfs_scrub_pools if zfs_scrub_pools | length > 0 else zfs_pool_names.stdout_lines }}
+  when: zfs_scrub_manage | bool
+  tags: [zfs, zfs_scrub]
+
+# A trim timer on a pool of spinning disks would fail every month unnoticed.
+- name: Read the trim support of the trim pools
+  ansible.builtin.command:
+    argv: [zpool, status, -t, "{{ item }}"]
+  loop: "{{ zfs_trim_pools | intersect(zfs_pool_names.stdout_lines) }}"
+  register: zfs_trim_status
+  changed_when: false
+  check_mode: false
+  tags: [zfs, zfs_trim]
+
+- name: Stop on a trim pool without trim support
+  ansible.builtin.assert:
+    that: "'trimmed' in item.stdout"
+    fail_msg: >-
+      No disk in pool {{ item.item }} supports trim (spinning disks do not).
+      Remove it from zfs_trim_pools.
+    quiet: true
+  loop: "{{ zfs_trim_status.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  tags: [zfs, zfs_trim]
+
+- name: Schedule trims
+  ansible.builtin.include_tasks:
+    file: schedule.yml
+    apply:
+      tags: [zfs, zfs_trim]
+  vars:
+    zfs_schedule_kind: trim
+    zfs_schedule_calendar: "{{ zfs_trim_schedule }}"
+    zfs_schedule_enabled: true
+    zfs_schedule_pools: "{{ zfs_trim_pools }}"
+  tags: [zfs, zfs_trim]
+
+- name: Configure automatic snapshots
+  ansible.builtin.import_tasks: sanoid.yml
+  when: zfs_sanoid_enabled | bool
+  tags: [zfs, zfs_sanoid]

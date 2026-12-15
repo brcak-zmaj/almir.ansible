@@ -1,0 +1,63 @@
+---
+- name: Check whether the packaged web UI file was changed
+  ansible.builtin.command: dpkg --verify proxmox-widget-toolkit
+  register: proxmox_toolkit_verify
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Check whether the web UI carries this role's patch
+  ansible.builtin.command: >-
+    grep -c 'pve-no-subscription-notice'
+    /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js
+  register: proxmox_notice_marker
+  changed_when: false
+  failed_when: proxmox_notice_marker.rc > 1
+  check_mode: false
+
+# Restores the file when it was changed by something other than this role's
+# patch (when removing the notice), or by the patch (when keeping it).
+# The apt module cannot reinstall a package.
+- name: Restore the packaged web UI file  # noqa: command-instead-of-module no-handler
+  ansible.builtin.command: apt-get install --reinstall --yes proxmox-widget-toolkit
+  when: >-
+    'proxmoxlib.js' in proxmox_toolkit_verify.stdout
+    and (proxmox_notice_marker.rc == 0) != (proxmox_remove_subscription_notice | bool)
+  changed_when: true
+  notify: Restart pveproxy
+
+- name: Remove the subscription notice
+  when: proxmox_remove_subscription_notice | bool
+  block:
+    - name: Install the patch script
+      ansible.builtin.template:
+        src: pve-no-subscription-notice.sh.j2
+        dest: /usr/local/sbin/pve-no-subscription-notice
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Run the patch after every package operation
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/99-pve-no-subscription-notice
+        content: |
+          // Managed by Ansible
+          DPkg::Post-Invoke { "/usr/local/sbin/pve-no-subscription-notice"; };
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Patch the web UI
+      ansible.builtin.command: /usr/local/sbin/pve-no-subscription-notice
+      register: proxmox_notice_patch
+      changed_when: "'patched' in proxmox_notice_patch.stdout"
+      failed_when: proxmox_notice_patch.rc != 0 or 'unknown' in proxmox_notice_patch.stderr
+
+- name: Remove the patch script and its APT hook
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/apt.conf.d/99-pve-no-subscription-notice
+    - /usr/local/sbin/pve-no-subscription-notice
+  when: not proxmox_remove_subscription_notice | bool

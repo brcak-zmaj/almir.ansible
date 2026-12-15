@@ -1,0 +1,68 @@
+---
+# Included once per entry of proxmox_users. Only the settings present in the
+# entry are compared and changed.
+- name: Start with no changes
+  ansible.builtin.set_fact:
+    proxmox_user_changes: {}
+
+- name: Collect the settings that differ
+  ansible.builtin.set_fact:
+    proxmox_user_changes: "{{ proxmox_user_changes | combine({item.key: proxmox_user_wanted}) }}"
+  vars:
+    proxmox_user_current: "{{ proxmox_current_users.get(proxmox_user.userid, {}) }}"
+    proxmox_user_wanted: >-
+      {{ (item.value | sort | join(',')) if item.key == 'groups'
+         else (item.value | bool | int | string) if item.key == 'enable'
+         else (item.value | string) }}
+    proxmox_user_present: >-
+      {{ (proxmox_user_current.get('groups', '').split(',') | reject('eq', '') | sort | join(','))
+         if item.key == 'groups' else (proxmox_user_current.get(item.key, '') | string) }}
+  loop: >-
+    {{ proxmox_user | dict2items
+       | selectattr('key', 'in', ['comment', 'email', 'firstname', 'lastname', 'enable', 'expire', 'groups']) }}
+  loop_control:
+    label: "{{ item.key }}"
+  when: proxmox_user.userid not in proxmox_current_users or proxmox_user_wanted != proxmox_user_present
+
+- name: "Create or update {{ proxmox_user.userid }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['pveum', 'user',
+          (proxmox_user.userid in proxmox_current_users) | ternary('modify', 'add'),
+          proxmox_user.userid]
+         + (proxmox_user_changes.keys() | map('regex_replace', '^', '--')
+            | zip(proxmox_user_changes.values()) | flatten) }}
+  when: proxmox_user.userid not in proxmox_current_users or proxmox_user_changes | length > 0
+  changed_when: true
+
+- name: "Check the password of {{ proxmox_user.userid }}"
+  ansible.builtin.command:
+    argv:
+      - perl
+      - -e
+      - "{{ proxmox_password_matches }}"
+      - "{{ (proxmox_user.userid.split('@')[1] == 'pam') | ternary('/etc/shadow', '/etc/pve/priv/shadow.cfg') }}"
+      - "{{ proxmox_user.userid.split('@')[0] }}"
+    stdin: "{{ proxmox_user.password }}"
+  register: proxmox_password_check
+  when:
+    - proxmox_user.password | default('') | length > 0
+    - proxmox_user.userid in proxmox_current_users
+    - proxmox_user.update_password | default(false) | bool
+  changed_when: false
+  failed_when: proxmox_password_check.rc > 1
+  check_mode: false
+  no_log: true
+
+# The password goes over stdin so that it never appears on a command line.
+- name: "Set the password of {{ proxmox_user.userid }}"
+  ansible.builtin.command:
+    argv: [pveum, passwd, "{{ proxmox_user.userid }}"]
+    stdin: "{{ proxmox_user.password }}\n{{ proxmox_user.password }}"
+  when:
+    - proxmox_user.password | default('') | length > 0
+    - >-
+      proxmox_user.userid not in proxmox_current_users
+      or proxmox_password_check.rc | default(0) == 1
+  changed_when: true
+  no_log: true

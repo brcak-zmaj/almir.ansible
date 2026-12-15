@@ -1,0 +1,5 @@
+# {{ ansible_managed }}
+# OpenZFS module options, see zfs(4)
+{% for name, value in zfs_effective_module_parameters.items() %}
+options zfs {{ name }}={{ value }}
+{% endfor %}

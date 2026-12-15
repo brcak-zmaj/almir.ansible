@@ -1,0 +1,30 @@
+---
+- name: Check the restore entries
+  ansible.builtin.assert:
+    that:
+      - (['archive', 'from_vmid', 'snapshot'] | select('in', item) | list | length) == 1
+      - item.snapshot is not defined or item.vmid is defined
+      - item.keys() | difference(proxmox_restore_entry_keys) | length == 0
+    fail_msg: >-
+      Each proxmox_restore_guests entry needs exactly one of archive, from_vmid or
+      snapshot (snapshot also needs vmid), and only these keys:
+      {{ proxmox_restore_entry_keys | join(', ') }}. Entry: {{ item }}
+    quiet: true
+  loop: "{{ proxmox_restore_guests }}"
+  tags: [proxmox_restore]
+
+- name: Read the guests of the cluster
+  ansible.builtin.import_tasks: node.yml
+  when: proxmox_restore_guests | length > 0
+  tags: [proxmox_restore]
+
+- name: Restore the guests
+  ansible.builtin.include_tasks:
+    file: guest.yml
+    apply:
+      tags: [proxmox_restore]
+  loop: "{{ proxmox_restore_guests }}"
+  loop_control:
+    loop_var: proxmox_restore_guest
+    label: "{{ proxmox_restore_guest.archive | default(proxmox_restore_guest.from_vmid | default(proxmox_restore_guest.snapshot)) }}"
+  tags: [proxmox_restore]

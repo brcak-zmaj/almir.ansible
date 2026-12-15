@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+# See /usr/share/sanoid/sanoid.defaults.conf for every setting.
+{% macro settings(values) %}
+{% for key, value in values.items() %}
+	{{ key }} = {{ (value | ternary('yes', 'no')) if value is boolean else value }}
+{% endfor %}
+{% endmacro %}
+{% for dataset, values in zfs_sanoid_datasets.items() %}
+[{{ dataset }}]
+{{ settings(values) }}
+{% endfor %}
+{% for name, values in zfs_sanoid_templates.items() %}
+[template_{{ name }}]
+{{ settings(values) }}
+{% endfor %}

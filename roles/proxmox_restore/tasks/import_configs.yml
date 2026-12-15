@@ -1,0 +1,59 @@
+---
+# Recreates guests from configuration files saved by export_configs.yml, for
+# example after reinstalling a node whose disks or storage survived. A guest ID
+# that exists anywhere in the cluster is left alone.
+#
+# /etc/pve is the cluster file system. It refuses the change of ownership the
+# copy module makes, so the files are staged on the node and put in place with cp.
+- name: Check the source
+  ansible.builtin.assert:
+    that: proxmox_restore_config_dir | length > 0
+    fail_msg: Set proxmox_restore_config_dir to the directory export_configs.yml wrote to.
+    quiet: true
+
+- name: Read the guests of the cluster
+  ansible.builtin.import_tasks: node.yml
+
+- name: Find the configurations of missing guests
+  ansible.builtin.set_fact:
+    proxmox_restore_missing_configs: >-
+      {{ (query('ansible.builtin.fileglob', proxmox_restore_source ~ '/qemu-server/*.conf')
+          + query('ansible.builtin.fileglob', proxmox_restore_source ~ '/lxc/*.conf'))
+         | reject('search', '/(' ~ (proxmox_restore_vmlist.keys() | join('|') or 'none') ~ ')[.]conf$')
+         | list }}
+  vars:
+    proxmox_restore_source: "{{ proxmox_restore_config_dir }}/{{ proxmox_restore_config_source }}"
+
+- name: Recreate the missing guests
+  when: proxmox_restore_missing_configs | length > 0
+  block:
+    - name: Create a staging directory
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .pve-guest-configs
+      register: proxmox_restore_staging
+
+    - name: Stage the configurations
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ proxmox_restore_staging.path }}/{{ item | dirname | basename }}-{{ item | basename }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop: "{{ proxmox_restore_missing_configs }}"
+
+    - name: Put the configurations in place
+      ansible.builtin.command:
+        argv:
+          - cp
+          - "{{ proxmox_restore_staging.path }}/{{ item | dirname | basename }}-{{ item | basename }}"
+          - "/etc/pve/{{ item | dirname | basename }}/{{ item | basename }}"
+        creates: "/etc/pve/{{ item | dirname | basename }}/{{ item | basename }}"
+      loop: "{{ proxmox_restore_missing_configs }}"
+
+  always:
+    - name: Remove the staging directory
+      ansible.builtin.file:
+        path: "{{ proxmox_restore_staging.path }}"
+        state: absent
+      when: proxmox_restore_staging.path is defined

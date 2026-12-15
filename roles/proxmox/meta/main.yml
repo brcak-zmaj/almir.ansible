@@ -1,10 +1,17 @@
 ---
 galaxy_info:
   author: Almir Zohorovic
-  description: Proxmox setup and configuration.
+  description: Configure a Proxmox VE host - repositories, packages, tuning, templates and access control.
   license: GPL-3.0-or-later
-  min_ansible_version: "2.9"
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - trixie
+  galaxy_tags:
+    - proxmox
+    - pve
+    - virtualization
+    - system
 
-dependencies:
-  - role: brcak_zmaj.almir_ansible.motd
-    vars: {}
+dependencies: []

@@ -1,0 +1,58 @@
+---
+# Restores Proxmox VE virtual machines and containers. This role performs
+# actions, not a desired state: every listed guest is restored each time it
+# runs. See README.md for the list and configuration export/import task files.
+
+# One entry per guest. The source is one of:
+#   archive:   a backup: volume ID (local:backup/..., pbs:backup/vm/100/...),
+#              absolute path, or file name inside proxmox_restore_backup_dir
+#   from_vmid: the newest backup of that guest on backup_storage
+#   snapshot:  a snapshot of the guest itself, rolled back in place
+#
+# proxmox_restore_guests:
+#   - from_vmid: 104             # newest backup of 104 ...
+#     vmid: auto                 # ... as a new guest with the next free ID
+#     name: web-restore-test
+#     start: true
+#   - archive: vzdump-qemu-146-2026_01_01-00_00_00.vma.zst
+#     vmid: 146
+#     overwrite: true            # replace the existing guest 146
+#   - vmid: 200
+#     snapshot: before-upgrade   # roll 200 back to this snapshot
+#
+# Settings of an entry (all optional except the source):
+#   vmid             target ID; "auto" picks the next free one. Default: the ID
+#                    in the backup
+#   backup_storage   storage searched for from_vmid
+#   storage          target storage for the disks. Default: as in the backup
+#                    (containers: the storage of the root disk)
+#   pool             resource pool to add the guest to
+#   name             new name (hostname for containers)
+#   unique           new MAC addresses. Default: true when the target ID
+#                    differs from the backup's ID
+#   overwrite        required to replace an existing guest. It is stopped first
+#   allow_identity_mismatch
+#                    required to overwrite a guest with a backup of another guest
+#   bwlimit          restore bandwidth limit in KiB/s
+#   live_restore     start a VM while it is restored from Proxmox Backup Server
+#   start            start the guest afterwards
+proxmox_restore_guests: []
+
+proxmox_restore_backup_storage: local
+proxmox_restore_backup_dir: /var/lib/vz/dump
+proxmox_restore_start: false
+
+# tasks_from: list
+# Storages to search; empty: every active storage of the node that holds backups.
+proxmox_restore_list_storages: []
+# Guest IDs to show; empty: all.
+proxmox_restore_list_vmids: []
+# Also list the snapshots of the guests on the node.
+proxmox_restore_list_snapshots: true
+
+# tasks_from: export_configs and import_configs
+# A directory on the Ansible controller. Export writes
+# <dir>/<inventory_hostname>/{qemu-server,lxc}/<vmid>.conf; import reads the
+# same layout for proxmox_restore_config_source.
+proxmox_restore_config_dir: ""
+proxmox_restore_config_source: "{{ inventory_hostname }}"

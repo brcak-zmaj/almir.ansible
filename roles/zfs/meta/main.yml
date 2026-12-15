@@ -1,0 +1,22 @@
+---
+galaxy_info:
+  author: Almir Zohorovic
+  description: Configure OpenZFS - ARC and module options, pools and datasets, scrub and trim schedules, sanoid snapshots, snapshot actions.
+  license: GPL-3.0-or-later
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+  galaxy_tags:
+    - zfs
+    - storage
+    - filesystem
+    - performance
+
+dependencies: []

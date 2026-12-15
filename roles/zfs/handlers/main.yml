@@ -1,0 +1,10 @@
+---
+- name: Update the initramfs
+  ansible.builtin.command:
+    argv: "{{ zfs_initramfs_commands[ansible_facts['os_family']] }}"
+  changed_when: true
+  when: zfs_update_initramfs | bool
+
+- name: Apply the kernel memory settings
+  ansible.builtin.command: "sysctl -p {{ zfs_sysctl_file }}"
+  changed_when: true

@@ -1,0 +1,74 @@
+---
+- name: Upgrade all packages
+  ansible.builtin.apt:
+    upgrade: dist
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Find the installed kernels
+  ansible.builtin.find:
+    paths: /boot
+    patterns: "vmlinuz-*"
+  register: proxmox_kernels
+
+- name: Read the pinned kernel
+  ansible.builtin.slurp:
+    src: /etc/kernel/proxmox-boot-pin
+  register: proxmox_kernel_pin
+  failed_when: false
+
+- name: Work out whether a reboot is needed
+  ansible.builtin.set_fact:
+    proxmox_reboot_required: "{{ proxmox_boot_kernel != ansible_facts['kernel'] }}"
+  vars:
+    proxmox_boot_kernel: >-
+      {{ (proxmox_kernel_pin.content | b64decode | trim)
+         if proxmox_kernel_pin.content is defined
+         else (proxmox_kernels.files | map(attribute='path') | map('basename')
+               | map('regex_replace', '^vmlinuz-', '') | community.general.version_sort | last) }}
+
+- name: Report a pending reboot
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }} runs kernel {{ ansible_facts['kernel'] }}; reboot to use the new one."
+  when:
+    - proxmox_reboot_required
+    - not proxmox_upgrade_reboot | bool
+
+- name: Reboot into the new kernel
+  when:
+    - proxmox_reboot_required
+    - proxmox_upgrade_reboot | bool
+  block:
+    - name: Identify the cluster
+      ansible.builtin.import_tasks: cluster.yml
+
+    # A cluster keeps quorum only if its nodes go down one at a time.
+    - name: Check that this node can be rebooted on its own
+      ansible.builtin.assert:
+        that:
+          - >-
+            ansible_play_batch | map('extract', hostvars)
+            | selectattr('proxmox_reboot_required', 'defined') | selectattr('proxmox_reboot_required')
+            | selectattr('proxmox_cluster_id', 'defined') | selectattr('proxmox_cluster_id', 'eq', proxmox_cluster_id)
+            | list | length == 1
+          - proxmox_cluster_nodes | dict2items | rejectattr('value.online', 'eq', 1) | list | length == 0
+        fail_msg: >-
+          Cluster nodes are rebooted one at a time, and only while all nodes are
+          online. Run the play with "serial: 1" and bring every node online first.
+        quiet: true
+
+    - name: Reboot
+      ansible.builtin.reboot:
+        reboot_timeout: "{{ proxmox_upgrade_reboot_timeout }}"
+        msg: Rebooting into the new kernel after a Proxmox VE upgrade
+
+    - name: Wait until the cluster has quorum again
+      ansible.builtin.slurp:
+        src: /etc/pve/.members
+      register: proxmox_members_after_reboot
+      until: >-
+        ((proxmox_members_after_reboot.content | default('e30=') | b64decode | from_json).cluster
+         | default({})).quorate | default(0) | int == 1
+      retries: 60
+      delay: 5
+      when: proxmox_cluster_nodes | length > 0

@@ -1,0 +1,79 @@
+---
+- name: List the ISO images present
+  ansible.builtin.find:
+    paths: "{{ proxmox_iso_dir }}"
+  register: proxmox_iso_present
+
+# Only missing images are downloaded. get_url would otherwise ask the server
+# whether an existing file changed, and many download servers ignore that
+# question and send the whole image again.
+- name: Download ISO images
+  ansible.builtin.get_url:
+    url: "{{ item }}"
+    dest: "{{ proxmox_iso_dir }}/{{ item | basename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: >-
+    {{ (proxmox_iso_selected_names | length > 0)
+       | ternary(proxmox_iso_catalog
+                 | selectattr('name', 'in', proxmox_iso_selected_names)
+                 | map(attribute='url') | list,
+                 proxmox_iso_urls) }}
+  when: item | basename not in proxmox_iso_present.files | map(attribute='path') | map('basename')
+
+- name: Remove ISO images
+  ansible.builtin.file:
+    path: "{{ proxmox_iso_dir }}/{{ item }}"
+    state: absent
+  loop: "{{ proxmox_iso_remove }}"
+
+- name: Manage container templates
+  when: >-
+    proxmox_lxc_templates | length > 0
+    or proxmox_lxc_template_families | length > 0
+    or proxmox_lxc_remove | length > 0
+  block:
+    - name: Refresh the template index
+      ansible.builtin.command: pveam update
+      when: proxmox_lxc_template_families | length > 0
+      changed_when: false
+
+    - name: List the available templates
+      ansible.builtin.command: pveam available --section system
+      register: proxmox_lxc_available
+      when: proxmox_lxc_template_families | length > 0
+      changed_when: false
+      check_mode: false
+
+    - name: Pick the newest template of each family
+      ansible.builtin.set_fact:
+        proxmox_lxc_newest: >-
+          {{ proxmox_lxc_newest | default([])
+             + [proxmox_lxc_available.stdout_lines
+                | map('split') | map(attribute='1')
+                | select('match', (item | regex_escape) ~ '_.*_'
+                         ~ proxmox_deb_architectures[ansible_facts['architecture']] ~ '[.]')
+                | community.general.version_sort
+                | last] }}
+      loop: "{{ proxmox_lxc_template_families }}"
+
+    - name: List the downloaded templates
+      ansible.builtin.command: "pveam list {{ proxmox_lxc_storage }}"
+      register: proxmox_lxc_present
+      changed_when: false
+      check_mode: false
+
+    - name: Download container templates
+      ansible.builtin.command: "pveam download {{ proxmox_lxc_storage }} {{ item }}"
+      loop: >-
+        {{ (proxmox_lxc_template_families | length > 0)
+           | ternary(proxmox_lxc_newest | default([]), proxmox_lxc_templates) }}
+      when: "(proxmox_lxc_storage ~ ':vztmpl/' ~ item) not in proxmox_lxc_present.stdout"
+      changed_when: true
+
+    - name: Remove container templates
+      ansible.builtin.command: "pveam remove {{ proxmox_lxc_storage }}:vztmpl/{{ item }}"
+      loop: "{{ proxmox_lxc_remove }}"
+      when: "(proxmox_lxc_storage ~ ':vztmpl/' ~ item) in proxmox_lxc_present.stdout"
+      changed_when: true

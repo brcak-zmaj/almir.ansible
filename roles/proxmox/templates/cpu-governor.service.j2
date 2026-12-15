@@ -1,7 +1,11 @@
+# {{ ansible_managed }}
 [Unit]
-Description=Adjust CPU governor after boot
+Description=Set the CPU frequency governor
+
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/cpupower -c all frequency-set -g {{ pve_cpu_governor }}
+RemainAfterExit=yes
+ExecStart=/usr/bin/cpupower -c all frequency-set -g {{ proxmox_cpu_governor }}
+
 [Install]
 WantedBy=multi-user.target

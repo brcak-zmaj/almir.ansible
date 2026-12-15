@@ -1,0 +1,18 @@
+---
+galaxy_info:
+  author: Almir Zohorovic
+  description: Install the Prometheus exporter for Proxmox VE.
+  license: GPL-3.0-or-later
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+  galaxy_tags:
+    - proxmox
+    - prometheus
+    - monitoring
+    - exporter
+
+dependencies: []

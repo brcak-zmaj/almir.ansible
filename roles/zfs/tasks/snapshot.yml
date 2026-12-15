@@ -1,0 +1,109 @@
+---
+# One snapshot action, chosen by zfs_snapshot_action. Run it with
+#   include_role: {name: brcak_zmaj.almir_ansible.zfs, tasks_from: snapshot}
+- name: Check the snapshot action
+  ansible.builtin.assert:
+    that:
+      - zfs_snapshot_action in ['list', 'create', 'rollback', 'clone', 'destroy']
+      - zfs_snapshot_action == 'list' or (zfs_snapshot_dataset | length > 0 and zfs_snapshot_name | length > 0)
+      - zfs_snapshot_action != 'clone' or zfs_snapshot_clone_target | length > 0
+      - "'@' not in zfs_snapshot_dataset ~ zfs_snapshot_name"
+    fail_msg: >-
+      zfs_snapshot_action is one of list, create, rollback, clone, destroy. All but
+      list need zfs_snapshot_dataset (tank/data) and zfs_snapshot_name (the part
+      after @); clone also needs zfs_snapshot_clone_target.
+    quiet: true
+
+- name: List snapshots
+  when: zfs_snapshot_action == 'list'
+  block:
+    - name: Read the snapshots
+      ansible.builtin.command:
+        argv: >-
+          {{ ['zfs', 'list', '-H', '-p', '-t', 'snapshot', '-s', 'creation', '-o', 'name,creation,used,refer']
+             + ((['-r'] if zfs_snapshot_recursive | bool else ['-d', '1']) + [zfs_snapshot_dataset]
+                if zfs_snapshot_dataset | length > 0 else []) }}
+      register: zfs_snapshot_list
+      changed_when: false
+      check_mode: false
+
+    - name: Keep the snapshot list
+      ansible.builtin.set_fact:
+        zfs_snapshots: "{{ (zfs_snapshot_list_yaml | from_yaml) or [] }}"
+      vars:
+        zfs_snapshot_list_yaml: |
+          {% for line in zfs_snapshot_list.stdout_lines %}
+          {% set field = line.split('\t') %}
+          - {name: {{ field[0] | to_json }}, creation: {{ field[1] }}, used: {{ field[2] }}, refer: {{ field[3] }}}
+          {% endfor %}
+
+    - name: Show the snapshots
+      ansible.builtin.debug:
+        msg: "{{ zfs_snapshot_report.splitlines() }}"
+      vars:
+        zfs_snapshot_report: |
+          {% for entry in zfs_snapshots %}
+          {{ '%s %10s %10s  %s' | format('%Y-%m-%d %H:%M' | strftime(entry.creation),
+               entry.used | human_readable, entry.refer | human_readable, entry.name) }}
+          {% else %}
+          No snapshots{{ (' of ' ~ zfs_snapshot_dataset) if zfs_snapshot_dataset | length > 0 else '' }}.
+          {% endfor %}
+
+- name: Change snapshots
+  when: zfs_snapshot_action != 'list'
+  vars:
+    zfs_snapshot_full_name: "{{ zfs_snapshot_dataset }}@{{ zfs_snapshot_name }}"
+  block:
+    - name: Look for the snapshot
+      ansible.builtin.command:
+        argv: [zfs, list, -H, -o, name, -t, snapshot, "{{ zfs_snapshot_full_name }}"]
+      register: zfs_snapshot_lookup
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Stop if the snapshot is missing
+      ansible.builtin.assert:
+        that: zfs_snapshot_lookup.rc == 0
+        fail_msg: "There is no snapshot {{ zfs_snapshot_full_name }}."
+        quiet: true
+      when: zfs_snapshot_action in ['rollback', 'clone']
+
+    - name: Create the snapshot
+      ansible.builtin.command:
+        argv: "{{ ['zfs', 'snapshot'] + (['-r'] if zfs_snapshot_recursive | bool else []) + [zfs_snapshot_full_name] }}"
+      when:
+        - zfs_snapshot_action == 'create'
+        - zfs_snapshot_lookup.rc != 0
+      changed_when: true
+
+    - name: Roll back to the snapshot
+      ansible.builtin.command:
+        argv: "{{ ['zfs', 'rollback'] + (['-r'] if zfs_snapshot_rollback_destroy_newer | bool else []) + [zfs_snapshot_full_name] }}"
+      when: zfs_snapshot_action == 'rollback'
+      changed_when: true
+
+    - name: Look for the clone target
+      ansible.builtin.command:
+        argv: [zfs, list, -H, -o, name, "{{ zfs_snapshot_clone_target }}"]
+      register: zfs_clone_lookup
+      when: zfs_snapshot_action == 'clone'
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Clone the snapshot
+      ansible.builtin.command:
+        argv: [zfs, clone, "{{ zfs_snapshot_full_name }}", "{{ zfs_snapshot_clone_target }}"]
+      when:
+        - zfs_snapshot_action == 'clone'
+        - zfs_clone_lookup.rc != 0
+      changed_when: true
+
+    - name: Destroy the snapshot
+      ansible.builtin.command:
+        argv: "{{ ['zfs', 'destroy'] + (['-r'] if zfs_snapshot_recursive | bool else []) + [zfs_snapshot_full_name] }}"
+      when:
+        - zfs_snapshot_action == 'destroy'
+        - zfs_snapshot_lookup.rc == 0
+      changed_when: true

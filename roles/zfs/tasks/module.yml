@@ -1,0 +1,79 @@
+---
+- name: Check whether the module is loaded
+  ansible.builtin.stat:
+    path: /sys/module/zfs/parameters
+  register: zfs_parameters_dir
+
+- name: List the parameters of the loaded module
+  ansible.builtin.find:
+    paths: /sys/module/zfs/parameters
+  register: zfs_known_parameters
+  when: zfs_parameters_dir.stat.exists
+
+- name: Check the parameter names
+  ansible.builtin.assert:
+    that: >-
+      item in (zfs_known_parameters.files | map(attribute='path') | map('basename') | list)
+    fail_msg: "The loaded ZFS module has no parameter named {{ item }}"
+    quiet: true
+  loop: "{{ zfs_effective_module_parameters.keys() | list }}"
+  when: zfs_parameters_dir.stat.exists
+
+- name: Delete obsolete option files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ zfs_obsolete_modprobe_files }}"
+  register: zfs_obsolete_removed
+  notify: Update the initramfs
+
+- name: Look for other files that set the same options
+  ansible.builtin.find:
+    paths: "{{ zfs_modprobe_file | dirname }}"
+    patterns: "*.conf"
+    excludes: "{{ zfs_modprobe_file | basename }}"
+    contains: '^\s*options\s+zfs\s.*\b({{ zfs_effective_module_parameters.keys() | join("|") }})='
+  register: zfs_conflicting_files
+
+- name: Stop if another file sets the same options
+  ansible.builtin.assert:
+    that: zfs_conflicting_files.files | length == 0
+    fail_msg: >-
+      {{ zfs_conflicting_files.files | map(attribute='path') | join(', ') }} also sets ZFS
+      options managed by this role. Remove it, or list it in zfs_obsolete_modprobe_files.
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Write the module options
+  ansible.builtin.template:
+    src: zfs.conf.j2
+    dest: "{{ zfs_modprobe_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Update the initramfs
+
+- name: Apply the options to the running module
+  when:
+    - zfs_apply_runtime | bool
+    - zfs_parameters_dir.stat.exists
+  block:
+    - name: Read the running values
+      ansible.builtin.slurp:
+        src: "/sys/module/zfs/parameters/{{ item }}"
+      loop: "{{ zfs_effective_module_parameters.keys() | list }}"
+      register: zfs_running_values
+      check_mode: false
+
+    # sysfs files cannot be replaced, so the copy and template modules do not apply.
+    - name: Change the values that differ
+      ansible.builtin.shell: >-
+        printf '%s' {{ zfs_effective_module_parameters[item.item] | string | quote }}
+        > /sys/module/zfs/parameters/{{ item.item }}
+      loop: "{{ zfs_running_values.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: >-
+        (item.content | b64decode | trim) != (zfs_effective_module_parameters[item.item] | string)
+        and (zfs_effective_module_parameters[item.item] | string) != '0'
+      changed_when: true

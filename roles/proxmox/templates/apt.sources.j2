@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+{% for stanza in item.stanzas %}
+{% if not loop.first %}
+
+{% endif %}
+Types: {{ stanza.types | default('deb') }}
+URIs: {{ stanza.uris }}
+Suites: {{ stanza.suites }}
+Components: {{ stanza.components }}
+Signed-By: {{ stanza.signed_by }}
+{% if not stanza.enabled | bool %}
+Enabled: false
+{% endif %}
+{% endfor %}

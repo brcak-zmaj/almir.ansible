@@ -1,0 +1,30 @@
+---
+- name: List the imported pools
+  ansible.builtin.command: zpool list -H -o name
+  register: zfs_imported_pools
+  changed_when: false
+  check_mode: false
+
+# vdevs are passed only for a pool that does not exist yet, so the disks of an
+# existing pool are never changed.
+- name: Create pools and set their properties
+  community.general.zpool:
+    name: "{{ item.name }}"
+    state: present
+    vdevs: "{{ item.vdevs if item.name not in zfs_imported_pools.stdout_lines else omit }}"
+    pool_properties: "{{ item.properties | default({}) }}"
+    filesystem_properties: "{{ item.filesystem_properties | default({}) }}"
+  loop: "{{ zfs_pools }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# In check mode a new pool is not created, so its datasets cannot be checked.
+- name: Manage datasets
+  community.general.zfs:
+    name: "{{ item.name }}"
+    state: "{{ item.state | default('present') }}"
+    extra_zfs_properties: "{{ item.properties | default({}) }}"
+  loop: "{{ zfs_datasets }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: not ansible_check_mode or item.name.split('/')[0] in zfs_imported_pools.stdout_lines

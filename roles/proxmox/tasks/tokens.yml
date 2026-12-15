@@ -1,0 +1,64 @@
+---
+# The cluster file system sets ownership and permissions itself, so none are
+# given here.
+- name: Create the directory for token secrets
+  ansible.builtin.file:  # noqa: risky-file-permissions
+    path: "{{ proxmox_token_secret_dir }}"
+    state: directory
+  when: proxmox_tokens | length > 0
+
+# The output holds the secret, hence no_log.
+- name: Create API tokens
+  ansible.builtin.command:
+    argv: >-
+      {{ ['pveum', 'user', 'token', 'add', item.userid, item.tokenid,
+          '--privsep', item.privsep | default(true) | bool | int | string,
+          '--output-format', 'json']
+         + (['--comment', item.comment] if item.comment is defined else [])
+         + (['--expire', item.expire | string] if item.expire is defined else []) }}
+  loop: "{{ proxmox_tokens }}"
+  loop_control:
+    label: "{{ item.userid }}!{{ item.tokenid }}"
+  when:
+    - item.state | default('present') == 'present'
+    - (item.userid ~ '!' ~ item.tokenid) not in proxmox_current_tokens
+  register: proxmox_new_tokens
+  changed_when: true
+  no_log: true
+
+# The copy module cannot write into the cluster file system, which refuses the
+# change of ownership it makes. install reads the secret from stdin, so it never
+# appears on a command line or in a temporary file.
+- name: Save the secrets of new tokens
+  ansible.builtin.command:
+    argv:
+      - install
+      - --mode=0600
+      - /dev/stdin
+      - "{{ proxmox_token_secret_dir }}/{{ item.item.userid }}.{{ item.item.tokenid }}.token"
+    stdin: "{{ (item.stdout | from_json).value }}"
+  loop: "{{ proxmox_new_tokens.results | selectattr('stdout', 'defined') | selectattr('stdout') }}"
+  changed_when: true
+  no_log: true
+
+- name: Update API tokens
+  ansible.builtin.command:
+    argv: >-
+      {{ ['pveum', 'user', 'token', 'modify', item.userid, item.tokenid,
+          '--privsep', proxmox_token_privsep | string]
+         + (['--comment', item.comment] if item.comment is defined else [])
+         + (['--expire', item.expire | string] if item.expire is defined else []) }}
+  vars:
+    proxmox_token_current: "{{ proxmox_current_tokens.get(item.userid ~ '!' ~ item.tokenid, {}) }}"
+    proxmox_token_privsep: "{{ item.privsep | default(true) | bool | int }}"
+  loop: "{{ proxmox_tokens }}"
+  loop_control:
+    label: "{{ item.userid }}!{{ item.tokenid }}"
+  when:
+    - item.state | default('present') == 'present'
+    - (item.userid ~ '!' ~ item.tokenid) in proxmox_current_tokens
+    - >-
+      proxmox_token_current.privsep | int != proxmox_token_privsep | int
+      or (item.comment is defined and proxmox_token_current.comment | default('') != item.comment)
+      or (item.expire is defined and proxmox_token_current.expire | default(0) | int != item.expire | int)
+  changed_when: true

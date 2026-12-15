@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Scheduled zpool {{ zfs_schedule_kind }} of %i
+
+[Timer]
+OnCalendar={{ zfs_schedule_calendar }}
+Persistent=true
+Unit=zfs-{{ zfs_schedule_kind }}@%i.service
+
+[Install]
+WantedBy=timers.target

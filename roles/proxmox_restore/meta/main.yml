@@ -1,0 +1,18 @@
+---
+galaxy_info:
+  author: Almir Zohorovic
+  description: Restore Proxmox VE guests from backups or snapshots, list backups, and save or recreate guest configurations.
+  license: GPL-3.0-or-later
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+  galaxy_tags:
+    - proxmox
+    - backup
+    - restore
+    - snapshot
+
+dependencies: []

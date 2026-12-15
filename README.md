@@ -8,7 +8,7 @@
 
 ## Ansible Version Compatibility
 
-The collection is tested and supported with: `ansible >= 2.9`
+The collection is tested and supported with `ansible-core >= 2.16`.
 
 ## Installing the Collection
 
@@ -28,6 +28,7 @@ ansible-galaxy collection install brcak_zmaj.almir_ansible
 | `pc_tuning` | System tuning and kernel optimization for desktops/workstations |
 | `cifs_utils` | Manages CIFS/SMB mount utilities for network file sharing |
 | `zram` | Configures compressed RAM swap using systemd zram-generator |
+| `zfs` | OpenZFS on any Linux host: ARC and module options, pools and datasets, scrub and trim schedules, sanoid snapshots, snapshot actions |
 
 ### Database Tuning
 
@@ -41,8 +42,8 @@ ansible-galaxy collection install brcak_zmaj.almir_ansible
 | Role | Description |
 |------|-------------|
 | `docker_tuning` | Sysctl parameter optimization for Docker container hosts |
-| `proxmox` | Comprehensive Proxmox VE configuration including ZFS tuning and GPU passthrough |
-| `proxmox_restore_snapshot` | Restore Proxmox snapshots in playbooks |
+| `proxmox` | Proxmox VE node or cluster: repositories, upgrades, packages, ISO images and templates, users, groups, roles, API tokens and permissions |
+| `proxmox_restore` | Restore Proxmox VE guests from backups or snapshots, under the same or a new ID; list backups; save and recreate guest configurations |
 | `virtualbox` | Installs and configures VirtualBox virtualization software |
 
 ### Monitoring & Exporters
@@ -51,6 +52,7 @@ ansible-galaxy collection install brcak_zmaj.almir_ansible
 |------|-------------|
 | `netdata` | Deploys Netdata monitoring agent with alerting and notifications |
 | `nvidia_exporter` | NVIDIA GPU metrics exporter for Prometheus |
+| `proxmox_exporter` | Prometheus exporter for Proxmox VE, with its own read-only service account and API token |
 | `NUT` | Network UPS Tools for UPS monitoring and automated shutdown |
 
 ### Application Deployment
@@ -73,6 +75,21 @@ ansible-galaxy collection install brcak_zmaj.almir_ansible
 | Role | Description |
 |------|-------------|
 | `geospatial_data` | Installs QGIS, Marble, Viking and downloads offline map datasets |
+
+## A Proxmox VE Node
+
+The Proxmox roles are independent, and each works on a standalone node or a
+cluster. A typical node playbook:
+
+```yaml
+- hosts: proxmox
+  become: true
+  roles:
+    - brcak_zmaj.almir_ansible.proxmox          # repositories, packages, accounts
+    - brcak_zmaj.almir_ansible.zfs              # only on hosts with OpenZFS
+    - brcak_zmaj.almir_ansible.zram
+    - brcak_zmaj.almir_ansible.proxmox_exporter
+```
 
 ## Contributing
 

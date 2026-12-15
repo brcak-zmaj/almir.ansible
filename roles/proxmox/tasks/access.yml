@@ -1,0 +1,258 @@
+---
+# Managed with pveum on the host: it needs no API credentials and no extra
+# Python libraries. Permissions are removed before the accounts they belong to,
+# because Proxmox keeps the entries of deleted accounts. The configuration is
+# cluster-wide, so it is changed from one node per cluster (see cluster.yml).
+- name: Identify the cluster
+  ansible.builtin.import_tasks: cluster.yml
+
+- name: Apply access control
+  when: proxmox_cluster_primary
+  block:
+    - name: Check the permission entries
+      ansible.builtin.assert:
+        that:
+          - item.path is defined
+          - item.role is defined
+          - item | dict2items | selectattr('key', 'in', ['user', 'group', 'token']) | list | length == 1
+        fail_msg: "Each proxmox_acls entry needs path, role and exactly one of user, group or token: {{ item }}"
+        quiet: true
+      loop: "{{ proxmox_acls }}"
+
+    - name: Check the user entries
+      ansible.builtin.assert:
+        that:
+          - item.userid is match('^[^@]+@[^@]+$')
+          - item.userid != 'root@pam' or item.state | default('present') != 'absent'
+          - item.password is not defined or item.userid.split('@')[1] in ['pve', 'pam']
+        fail_msg: >-
+          {{ item.userid }}: user IDs look like name@realm, root@pam cannot be removed,
+          and passwords can only be set for the pve and pam realms.
+        quiet: true
+      loop: "{{ proxmox_users }}"
+      loop_control:
+        label: "{{ item.userid }}"
+
+    # Token creation hides its output (it holds the secret), so bad IDs are caught here.
+    - name: Check the token entries
+      ansible.builtin.assert:
+        that:
+          - item.userid is defined and item.userid is match('^[^@]+@[^@]+$')
+          - item.tokenid is defined and item.tokenid is match('^[A-Za-z][A-Za-z0-9._-]+$')
+        fail_msg: >-
+          Each proxmox_tokens entry needs userid (name@realm) and tokenid: a letter
+          followed by at least one letter, digit, ".", "-" or "_". Entry: {{ item }}
+        quiet: true
+      loop: "{{ proxmox_tokens }}"
+
+    - name: Read the current access configuration
+      ansible.builtin.command: "pveum {{ item }} --output-format json"
+      loop:
+        - role list
+        - group list
+        - user list --full
+        - acl list
+      register: proxmox_access_state
+      changed_when: false
+      check_mode: false
+
+    - name: Index the current access configuration
+      ansible.builtin.set_fact:
+        proxmox_current_roles: >-
+          {{ dict(proxmox_access_roles | map(attribute='roleid') | zip(proxmox_access_roles)) }}
+        proxmox_current_groups: >-
+          {{ dict(proxmox_access_groups | map(attribute='groupid') | zip(proxmox_access_groups)) }}
+        proxmox_current_users: >-
+          {{ dict(proxmox_access_users | map(attribute='userid') | zip(proxmox_access_users)) }}
+        proxmox_current_acls: "{{ proxmox_access_state.results[3].stdout | from_json }}"
+        proxmox_current_tokens: {}
+        proxmox_current_acl_keys: []
+        proxmox_absent_acl_keys: []
+      vars:
+        proxmox_access_roles: "{{ proxmox_access_state.results[0].stdout | from_json }}"
+        proxmox_access_groups: "{{ proxmox_access_state.results[1].stdout | from_json }}"
+        proxmox_access_users: "{{ proxmox_access_state.results[2].stdout | from_json }}"
+
+    - name: Index the current API tokens
+      ansible.builtin.set_fact:
+        proxmox_current_tokens: >-
+          {{ proxmox_current_tokens | combine({item.0.userid ~ '!' ~ item.1.tokenid: item.1}) }}
+      loop: >-
+        {{ proxmox_current_users.values() | selectattr('tokens', 'defined')
+           | selectattr('tokens') | list | subelements('tokens') }}
+      loop_control:
+        label: "{{ item.0.userid }}!{{ item.1.tokenid }}"
+
+    - name: Index the current permissions
+      ansible.builtin.set_fact:
+        proxmox_current_acl_keys: >-
+          {{ proxmox_current_acl_keys
+             + [[item.path, item.roleid, item.type, item.ugid, item.propagate | int]] }}
+      loop: "{{ proxmox_current_acls }}"
+      loop_control:
+        label: "{{ item.path }} {{ item.roleid }} {{ item.ugid }}"
+
+    - name: Index the permissions to remove
+      ansible.builtin.set_fact:
+        proxmox_absent_acl_keys: >-
+          {{ proxmox_absent_acl_keys + [[item.path, item.role, proxmox_acl_principal.key, proxmox_acl_principal.value]] }}
+      vars:
+        proxmox_acl_principal: "{{ item | dict2items | selectattr('key', 'in', ['user', 'group', 'token']) | first }}"
+      loop: "{{ proxmox_acls }}"
+      when: item.state | default('present') == 'absent'
+
+    - name: Remove accounts and permissions
+      vars:
+        proxmox_access_gone_users: >-
+          {{ proxmox_users | selectattr('state', 'defined') | selectattr('state', 'eq', 'absent')
+             | map(attribute='userid') | list }}
+        proxmox_access_gone_groups: >-
+          {{ proxmox_groups | selectattr('state', 'defined') | selectattr('state', 'eq', 'absent')
+             | map(attribute='groupid') | list }}
+        proxmox_access_gone_token_entries: >-
+          {{ proxmox_tokens | selectattr('state', 'defined') | selectattr('state', 'eq', 'absent') | list }}
+        # Tokens set to absent, and every token of a user set to absent: Proxmox
+        # deletes a user's tokens with it but keeps their secrets.
+        proxmox_access_gone_tokens: >-
+          {{ (proxmox_access_gone_token_entries | map(attribute='userid')
+              | zip(proxmox_access_gone_token_entries | map(attribute='tokenid')) | map('join', '!') | list)
+             | union(proxmox_current_tokens.keys()
+                     | select('match', '(' ~ (proxmox_access_gone_users | map('regex_escape') | join('|')) ~ ')!')
+                     | list if proxmox_access_gone_users else []) }}
+      block:
+        - name: Remove permissions
+          ansible.builtin.command:
+            argv:
+              - pveum
+              - acl
+              - delete
+              - "{{ item.path }}"
+              - --roles
+              - "{{ item.roleid }}"
+              - "--{{ item.type }}s"
+              - "{{ item.ugid }}"
+          loop: "{{ proxmox_current_acls }}"
+          loop_control:
+            label: "{{ item.path }} {{ item.roleid }} {{ item.ugid }}"
+          when: >-
+            (item.type == 'user' and item.ugid in proxmox_access_gone_users)
+            or (item.type == 'group' and item.ugid in proxmox_access_gone_groups)
+            or (item.type == 'token' and (item.ugid in proxmox_access_gone_tokens or item.ugid.split('!')[0] in proxmox_access_gone_users))
+            or [item.path, item.roleid, item.type, item.ugid] in proxmox_absent_acl_keys
+          changed_when: true
+
+        - name: Remove API tokens
+          ansible.builtin.command:
+            argv: [pveum, user, token, delete, "{{ item.split('!')[0] }}", "{{ item.split('!')[1] }}"]
+          loop: "{{ proxmox_access_gone_tokens }}"
+          when: item in proxmox_current_tokens
+          changed_when: true
+
+        - name: Delete the saved secrets of removed tokens
+          ansible.builtin.file:
+            path: "{{ proxmox_token_secret_dir }}/{{ item | replace('!', '.') }}.token"
+            state: absent
+          loop: "{{ proxmox_access_gone_tokens }}"
+
+        - name: Remove users
+          ansible.builtin.command:
+            argv: [pveum, user, delete, "{{ item }}"]
+          loop: "{{ proxmox_access_gone_users }}"
+          when: item in proxmox_current_users
+          changed_when: true
+
+        - name: Remove groups
+          ansible.builtin.command:
+            argv: [pveum, group, delete, "{{ item }}"]
+          loop: "{{ proxmox_access_gone_groups }}"
+          when: item in proxmox_current_groups
+          changed_when: true
+
+        - name: Remove roles
+          ansible.builtin.command:
+            argv: [pveum, role, delete, "{{ item.roleid }}"]
+          loop: "{{ proxmox_roles }}"
+          when:
+            - item.state | default('present') == 'absent'
+            - item.roleid in proxmox_current_roles
+          changed_when: true
+
+    - name: Create roles
+      ansible.builtin.command:
+        argv: [pveum, role, add, "{{ item.roleid }}", --privs, "{{ item.privs | join(',') }}"]
+      loop: "{{ proxmox_roles }}"
+      when:
+        - item.state | default('present') == 'present'
+        - item.roleid not in proxmox_current_roles
+      changed_when: true
+
+    - name: Update role privileges
+      ansible.builtin.command:
+        argv: [pveum, role, modify, "{{ item.roleid }}", --privs, "{{ item.privs | join(',') }}"]
+      loop: "{{ proxmox_roles }}"
+      when:
+        - item.state | default('present') == 'present'
+        - item.roleid in proxmox_current_roles
+        - >-
+          (proxmox_current_roles[item.roleid].privs | default('')).split(',') | reject('eq', '') | sort
+          != item.privs | sort
+      changed_when: true
+
+    - name: Create groups
+      ansible.builtin.command:
+        argv: >-
+          {{ ['pveum', 'group', 'add', item.groupid]
+             + (['--comment', item.comment] if item.comment is defined else []) }}
+      loop: "{{ proxmox_groups }}"
+      when:
+        - item.state | default('present') == 'present'
+        - item.groupid not in proxmox_current_groups
+      changed_when: true
+
+    - name: Update group comments
+      ansible.builtin.command:
+        argv: [pveum, group, modify, "{{ item.groupid }}", --comment, "{{ item.comment }}"]
+      loop: "{{ proxmox_groups }}"
+      when:
+        - item.state | default('present') == 'present'
+        - item.groupid in proxmox_current_groups
+        - item.comment is defined
+        - proxmox_current_groups[item.groupid].comment | default('') != item.comment
+      changed_when: true
+
+    - name: Manage users
+      ansible.builtin.include_tasks: user.yml
+      loop: "{{ proxmox_users }}"
+      loop_control:
+        loop_var: proxmox_user
+        label: "{{ proxmox_user.userid }}"
+      when: proxmox_user.state | default('present') == 'present'
+
+    - name: Manage API tokens
+      ansible.builtin.import_tasks: tokens.yml
+
+    - name: Grant permissions
+      ansible.builtin.command:
+        argv:
+          - pveum
+          - acl
+          - modify
+          - "{{ item.path }}"
+          - --roles
+          - "{{ item.role }}"
+          - "--{{ proxmox_acl_principal.key }}s"
+          - "{{ proxmox_acl_principal.value }}"
+          - --propagate
+          - "{{ proxmox_acl_propagate }}"
+      vars:
+        proxmox_acl_principal: "{{ item | dict2items | selectattr('key', 'in', ['user', 'group', 'token']) | first }}"
+        proxmox_acl_propagate: "{{ item.propagate | default(true) | bool | int }}"
+      loop: "{{ proxmox_acls }}"
+      loop_control:
+        label: "{{ item.path }} {{ item.role }} {{ proxmox_acl_principal.value }}"
+      when:
+        - item.state | default('present') == 'present'
+        - >-
+          [item.path, item.role, proxmox_acl_principal.key, proxmox_acl_principal.value, proxmox_acl_propagate | int]
+          not in proxmox_current_acl_keys
+      changed_when: true

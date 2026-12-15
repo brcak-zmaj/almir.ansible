@@ -1,252 +1,213 @@
-# Ansible Role - Proxmox VE
+# Ansible role: proxmox
 
-A comprehensive Ansible role for configuring and optimizing Proxmox VE hypervisor hosts with ZFS tuning, GPU passthrough, backup configuration, and ISO/LXC template management.
+Configures Proxmox VE nodes, standalone or clustered: APT repositories,
+upgrades, packages, KSM, backup defaults, the subscription notice, ISO images,
+container templates, and access control (roles, groups, users with passwords,
+API tokens and permissions).
 
-## Overview
+Related roles, each usable on its own: `zfs` (storage tuning, scrubs,
+snapshots), `zram` (compressed swap), `proxmox_exporter` (Prometheus metrics)
+and `proxmox_restore` (backups and snapshots).
 
-This role automates the post-installation configuration of Proxmox VE hosts, providing enterprise-ready optimizations including ZFS ARC tuning, CPU governor configuration, GPU passthrough setup, subscription nag removal, and automated ISO/LXC template management.
-
-## Features
-
-### System Configuration
-- **Subscription Nag Removal**: Remove Proxmox subscription notification popup
-- **Repository Configuration**: Configure enterprise or no-subscription repositories
-- **Microcode Installation**: Automatic CPU microcode updates (Intel/AMD)
-- **CPU Governor**: Configurable CPU frequency scaling governor
-- **System Packages**: Install essential utilities (htop, iotop, iftop, aria2, etc.)
-
-### ZFS Optimization
-- **Auto-calculated ARC**: Dynamically calculates ZFS ARC min/max based on system RAM:
-  - ≤16GB: min=512MB, max=512MB
-  - 16-32GB: min=1GB, max=1GB
-  - 32-64GB: min=RAM/16, max=RAM/8
-  - >64GB: min=RAM/8, max=RAM/2 (aggressive caching)
-- **Scrub Scheduling**: Configurable ZFS scrub schedule (default: 2nd Sunday monthly)
-
-### GPU Passthrough
-- **IOMMU Configuration**: Automatic Intel/AMD IOMMU GRUB parameters
-- **VFIO Setup**: Configure VFIO kernel modules for PCI passthrough
-- **GPU Blacklisting**: Prevent host from loading GPU drivers
-- **VM Binding**: Bind specific GPUs to designated VMs
-
-### Backup Configuration
-- **VZDump Settings**: Configure backup temp directory and bandwidth limits
-- **I/O Priority**: Configurable ionice values for backups
-
-### Template Management
-- **ISO Downloads**: Download ISOs from URL list with automatic hash verification
-- **LXC Templates**: Download LXC templates from Proxmox appliance repository
-- **Cleanup**: Remove obsolete ISOs and templates
-
-### Python Environment
-- **UV Installation**: Install modern Python package manager (uv/astral-uv)
+Tested on Proxmox VE 9.3 (Debian 13 "trixie"): standalone nodes and three-node
+clusters, on ZFS and on LVM-thin.
 
 ## Requirements
 
-### Ansible Version Compatibility
+- ansible-core 2.16 or later and `community.general` 11 or later on the controller.
+- Root on the nodes (connect as root or use `become: true`).
+- Nothing else: access control uses `pveum` on the node, so no API credentials
+  or extra Python libraries are needed.
 
-This role is tested and supported with:
-- **Ansible**: `>= 2.9`
-- **Python**: `>= 3.6` (on control node)
+## Example
 
-### Target System Requirements
-
-- **OS**: Proxmox VE 7.x or 8.x
-- **Access**: SSH access with root privileges
-- **Storage**: ZFS storage pool (for ZFS tuning features)
-
-### Dependencies
-
-- `ansible.builtin`
-- `ansible.posix`
-- `community.general`
-
-## Installation
-
-This role is part of the `brcak_zmaj.almir_ansible` collection. Install the collection:
-
-```bash
-ansible-galaxy collection install brcak_zmaj.almir_ansible
+```yaml
+- hosts: proxmox
+  become: true
+  vars:
+    proxmox_upgrade: true
+    proxmox_users:
+      - userid: alice@pve
+        groups: [admins]
+        password: "{{ lookup('ansible.builtin.env', 'ALICE_PW') }}"
+    proxmox_groups:
+      - {groupid: admins, comment: Administrators}
+    proxmox_acls:
+      - {path: /, role: Administrator, group: admins}
+  roles:
+    - brcak_zmaj.almir_ansible.proxmox
+    - brcak_zmaj.almir_ansible.zfs        # only on ZFS hosts
+    - brcak_zmaj.almir_ansible.zram
+    - brcak_zmaj.almir_ansible.proxmox_exporter
 ```
 
-## Role Variables
+Run `proxmox` first: it sets up the repositories the other roles install from.
 
-### VZDump Backup Configuration
+## Clusters
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `tmpdir` | Temporary directory for backups | `/dev/shm` |
-| `bwlimit` | Bandwidth limit (KB/s) | `35000` |
-| `ionice` | I/O priority (0-7, lower = higher priority) | `5` |
+Node settings (repositories, packages, tuning, notice, media) are applied on
+every node. Access control lives in the cluster file system and is shared by all
+nodes, so it is applied from one node per cluster: the first host of the play
+that belongs to it. A cluster is recognised by its root certificate authority,
+so several clusters, even with the same name, and standalone nodes can be in one
+play. The cluster needs quorum, or the role stops.
 
-### Repository Configuration
+For upgrades that reboot, run the play with `serial: 1`. The role reboots a
+cluster node only when no other node of its cluster reboots in the same batch
+and all nodes are online, and waits for quorum before it goes on.
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `pve_repo_type` | Repository type (`enterprise`, `no-subscription`) | `no-subscription` |
-| `pve_install_ucode` | Install CPU microcode updates | `true` |
-| `pve_reboot_for_ucode` | Reboot after microcode update | `false` |
+## Repositories
 
-### CPU Configuration
+All standard repositories are written as deb822 `.sources` files. One that is
+switched off gets `Enabled: false`, as the web UI does it.
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `pve_set_cpu` | Enable CPU governor configuration | `no` |
-| `pve_cpu_governor` | CPU frequency governor | `performance` |
+| Variable | Default |
+|---|---|
+| `proxmox_manage_repositories` | `true` (false: no repository file is touched) |
+| `proxmox_repo_enterprise_enabled` | `false` |
+| `proxmox_repo_no_subscription_enabled` | `true` |
+| `proxmox_repo_test_enabled` | `false` |
+| `proxmox_repo_ceph_enabled` | `false` |
+| `proxmox_repo_ceph_release` | `tentacle` |
+| `proxmox_repo_ceph_component` | `no-subscription` (or `enterprise`, `test`) |
+| `proxmox_repo_mirror`, `proxmox_repo_enterprise_mirror`, `proxmox_debian_mirror`, `proxmox_debian_security_mirror` | the official mirrors |
+| `proxmox_repo_absent_files` | `[]`, repository files to delete |
 
-### ZFS Scrub Schedule
+With a subscription:
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `pve_zfs_scrub_enable` | Enable ZFS scrub scheduling | `true` |
-| `pve_zfs_scrub_minute` | Cron minute (0-59) | `24` |
-| `pve_zfs_scrub_hour` | Cron hour (0-23) | `0` |
-| `pve_zfs_scrub_day_start` | Day range start | `8` |
-| `pve_zfs_scrub_day_end` | Day range end | `14` |
+```yaml
+proxmox_repo_enterprise_enabled: true
+proxmox_repo_no_subscription_enabled: false
+```
 
-### GPU Passthrough
+The role stops when an enterprise repository is switched on and the node has no
+active subscription, since apt would fail to read it.
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `pve_gpu_passthrough_enable` | Enable GPU passthrough configuration | `true` |
-| `pve_gpu_vendor_id` | GPU PCI vendor:device ID | `10de:13ba` |
-| `pve_gpu_audio_id` | GPU audio device ID | `10de:0fbc` |
-| `pve_gpu_passthrough_vm_id` | Target VM ID for GPU | `105` |
-| `pve_iommu_grub_params` | GRUB IOMMU parameters | See defaults |
+For full control, replace `proxmox_repositories`, the list the files are made
+from: each entry is a file name and its stanzas (`types`, `uris`, `suites`,
+`components`, `signed_by`, `enabled`). Files not in the list are left alone.
 
-### ISO Management
+## Node settings
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `proxmox_iso_dir` | ISO storage directory | `/var/lib/vz/template/iso` |
-| `proxmox_iso_urls` | List of ISO URLs to download | See defaults |
-| `proxmox_iso_remove` | List of ISOs to remove | `[]` |
+| Variable | Default | Description |
+|---|---|---|
+| `proxmox_upgrade` | `false` | Full upgrade (`apt dist-upgrade`) on every run |
+| `proxmox_upgrade_reboot` | `false` | Reboot when the upgrade installed a newer kernel; otherwise the pending reboot is reported. A pinned kernel (`proxmox-boot-tool kernel pin`) is respected |
+| `proxmox_upgrade_reboot_timeout` | `1800` | Seconds to wait for the node to come back |
+| `proxmox_manage_hosts_entry` | `false` | Keep `<ip> <fqdn> <hostname>` in `/etc/hosts`. The installer writes this line; use this after changing a node's address |
+| `proxmox_node_ip` | default IPv4 address | Address for that line; set it per host when the node has several networks |
+| `proxmox_system_packages` | `[]` | Extra packages |
+| `proxmox_install_microcode` | `true` | `intel-microcode` or `amd64-microcode`, by CPU vendor; skipped on virtual machines |
+| `proxmox_cpu_governor` | `""` | For example `performance`; empty leaves frequency scaling alone. The role stops if the host does not offer the governor |
+| `proxmox_ksm_tuning_enabled` | `false` | Tune `ksmtuned` by installed memory (`proxmox_ksm_tiers`) |
+| `proxmox_vzdump_options` | `{}` | Keys for `/etc/vzdump.conf`, for example `{bwlimit: 35000, ionice: 5}` |
+| `proxmox_remove_subscription_notice` | `false` | Patch out the "No valid subscription" dialog, also after upgrades. `false` restores the packaged file. A file changed by another tool is restored first |
 
-### LXC Template Management
+## ISO images and container templates
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `proxmox_lxc_storage` | LXC template storage ID | `local` |
-| `proxmox_lxc_templates` | Templates to download | See defaults |
-| `proxmox_lxc_remove` | Templates to remove | `[]` |
+These live on node storage, so they are handled per node. On storage shared by
+several nodes, set them for one node only.
 
-### VM Configuration Deployment
+| Variable | Default | Description |
+|---|---|---|
+| `proxmox_iso_dir` | `/var/lib/vz/template/iso` | |
+| `proxmox_iso_urls` | `[]` | ISO URLs to download. An image already in `proxmox_iso_dir` under the URL's file name is not downloaded again |
+| `proxmox_iso_catalog` | `[]` | `{name, url}` entries to choose from by name, for example in a job survey |
+| `proxmox_iso_selected_names` | `[]` | Chosen names; when set they replace `proxmox_iso_urls` |
+| `proxmox_iso_remove` | `[]` | File names to delete |
+| `proxmox_lxc_storage` | `local` | Storage for templates |
+| `proxmox_lxc_templates` | `[]` | Exact names from `pveam available` |
+| `proxmox_lxc_template_families` | `[]` | For example `debian-13-standard`: the newest version for the node's architecture. When set it replaces `proxmox_lxc_templates` |
+| `proxmox_lxc_remove` | `[]` | Template file names to delete |
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `pve_deploy_vm_configs` | Deploy VM/LXC configs from files/ | `false` |
+## Access control
 
-### System Packages
+Only what is listed is managed; nothing else is touched. Removal needs an
+explicit `state: absent`. `root@pam` cannot be removed.
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `pve_system_packages` | List of packages to install | See defaults |
+```yaml
+proxmox_roles:
+  - {roleid: GuestOperator, privs: [VM.Audit, VM.PowerMgmt, VM.Console]}
+
+proxmox_groups:
+  - {groupid: admins, comment: Administrators}
+  - {groupid: auditors, comment: Read-only}
+
+proxmox_users:
+  - userid: alice@pve
+    groups: [admins]
+    comment: Alice                # also email, firstname, lastname, enable, expire
+    password: "{{ lookup('ansible.builtin.env', 'ALICE_PW') }}"
+    update_password: true        # keep the password as given (default: set it only on creation)
+  - userid: terraform@pve        # no password: API token only
+    groups: [admins]
+  - {userid: bob@pve, state: absent}
+
+proxmox_tokens:
+  - {userid: terraform@pve, tokenid: automation, privsep: false, comment: Terraform}
+  - {userid: alice@pve, tokenid: readonly, privsep: true}
+
+proxmox_acls:
+  - {path: /, role: Administrator, group: admins}
+  - {path: /, role: PVEAuditor, group: auditors}
+  - {path: /, role: PVEAuditor, token: 'alice@pve!readonly'}
+  - {path: /vms/100, role: GuestOperator, user: carol@pve, propagate: false}
+```
+
+- Each permission names exactly one of `user`, `group` or `token`.
+- A token with `privsep: false` has all the rights of its user. With
+  `privsep: true` (the default) it has only the rights granted to both the
+  token and its user, so grant the token its own permissions.
+- Passwords can be set for the `pve` and `pam` realms. They go to `pveum` over
+  standard input, never on a command line. With `update_password: true` the
+  stored hash is compared on the node, and the password is changed only when it
+  differs. Keep passwords in the environment or a vault.
+- Proxmox shows a token secret only once, so the role saves it in
+  `proxmox_token_secret_dir` (`/etc/pve/priv/tokens`), readable by root only,
+  as `<userid>.<tokenid>.token`. That directory is in the cluster file system,
+  so every node of the cluster can read it. To replace a token, delete it
+  (`state: absent`) and add it again.
+- Removing a user also removes its tokens, its permissions and the saved
+  secrets. (Proxmox itself would keep the secrets of a deleted user's tokens.)
+- Token IDs start with a letter and are at least two characters long.
+
+The access tasks can also be used alone:
+
+```yaml
+- ansible.builtin.include_role:
+    name: brcak_zmaj.almir_ansible.proxmox
+    tasks_from: access.yml
+```
 
 ## Tags
 
-Run specific tasks using tags:
+`proxmox_repositories`, `proxmox_upgrade`, `proxmox_host`, `proxmox_ksm`,
+`proxmox_vzdump`, `proxmox_subscription_notice`, `proxmox_media`,
+`proxmox_access`; `proxmox` runs everything.
 
-```bash
-# Only manage ISOs and templates
-ansible-playbook playbook.yml --tags ISOs
+## Upgrading from 1.x
 
-# Only deploy VM configurations
-ansible-playbook playbook.yml --tags vm_configs
-```
+Version 2.0.0 split this role and gave its variables the `proxmox_` prefix.
 
-## Example Playbooks
-
-### Basic Proxmox Host Configuration
-
-```yaml
----
-- name: Configure Proxmox VE host
-  hosts: proxmox_servers
-  become: true
-
-  roles:
-    - role: brcak_zmaj.almir_ansible.proxmox
-```
-
-### Full Configuration with GPU Passthrough
-
-```yaml
----
-- name: Configure Proxmox with GPU passthrough
-  hosts: proxmox_gpu_host
-  become: true
-
-  vars:
-    pve_gpu_passthrough_enable: true
-    pve_gpu_vendor_id: "10de:2204"      # RTX 3090
-    pve_gpu_audio_id: "10de:1aef"       # RTX 3090 Audio
-    pve_gpu_passthrough_vm_id: 100
-    pve_set_cpu: "yes"
-    pve_cpu_governor: performance
-
-  roles:
-    - role: brcak_zmaj.almir_ansible.proxmox
-```
-
-### Template and ISO Management
-
-```yaml
----
-- name: Manage Proxmox templates
-  hosts: proxmox_servers
-  become: true
-
-  vars:
-    proxmox_iso_urls:
-      - 'https://releases.ubuntu.com/24.04/ubuntu-24.04-live-server-amd64.iso'
-      - 'https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/debian-12.4.0-amd64-netinst.iso'
-    proxmox_lxc_templates:
-      - 'system/debian-12-standard_12.12-1_amd64.tar.zst'
-      - 'system/ubuntu-24.04-standard_24.04-2_amd64.tar.zst'
-      - 'system/alpine-3.19-default_20240207_amd64.tar.xz'
-
-  roles:
-    - role: brcak_zmaj.almir_ansible.proxmox
-```
-
-## Task Files
-
-| File | Purpose |
-|------|---------|
-| `preconfig.yml` | Pre-configuration (hosts, SSH, etc.) |
-| `ucode.yml` | Repository and microcode configuration |
-| `packages.yml` | System package installation |
-| `system_config.yml` | CPU governor and KSM configuration |
-| `zfs-tune.yml` | ZFS ARC and scrub configuration |
-| `pcie_passthrough.yml` | GPU/PCIe passthrough setup |
-| `vzdump.yml` | VZDump backup configuration |
-| `subscription-nag.yml` | Remove subscription popup |
-| `uv_install.yml` | UV Python manager installation |
-| `proxmox_ISO_manager.yml` | ISO and LXC template management |
-| `vm_config_deploy.yml` | VM/LXC configuration deployment |
-
-## Supported Platforms
-
-| Platform | Tested Versions |
-|----------|-----------------|
-| Proxmox VE | 7.4, 8.0, 8.1, 8.2, 8.3 |
+- ZFS tuning and scrubs moved to the `zfs` role. Its options file is
+  `/etc/modprobe.d/zfs.conf`; list the old `/etc/modprobe.d/99-xs-zfsarc.conf`
+  in `zfs_obsolete_modprobe_files`. Remove the old root cron jobs "ZFS scrub
+  (second Sunday of month)" and "Adjust zfs-auto-snapshot ..." and
+  `/etc/sysctl.d/99-proxmox-compaction.conf` yourself.
+- `/etc/hosts` is no longer managed unless `proxmox_manage_hosts_entry: true`.
+- GPU passthrough was removed: it depends on one machine's hardware. Keep it in
+  your playbook.
+- The exporter moved to `proxmox_exporter`, guest configuration restore to
+  `proxmox_restore`. VM option presets were removed.
+- `pve_repo_type` became the `proxmox_repo_*_enabled` switches.
+- `tmpdir`, `bwlimit`, `ionice` became `proxmox_vzdump_options`.
+- `pve_set_cpu` and `pve_cpu_governor` became `proxmox_cpu_governor`.
+- `pve_system_packages` became `proxmox_system_packages`, now empty by default.
+- KSM tuning is off unless `proxmox_ksm_tuning_enabled: true`.
+- The subscription notice stays unless `proxmox_remove_subscription_notice:
+  true`. Remove the old `/etc/cron.daily/pve-subscribe-fix` and
+  `/etc/apt/apt.conf.d/pve-subscribe-box` yourself.
 
 ## License
 
 GPL-3.0-or-later
-
-## Author Information
-
-> Note: I am providing code in the repository to you under an open source license. Because this is my personal repository, the license you receive to my code is from me and not my employer.
-
-This role is maintained as part of the `brcak_zmaj.almir_ansible` collection.
-- Almir Zohorovic
-
-## Support
-
-For issues, questions, or contributions, please use the [GitHub Issues](https://github.com/brcak-zmaj/almir.ansible/issues) page.
-
-
-## Stats
-
-![Alt](https://repobeats.axiom.co/api/embed/7a7fe37d43ef2cab7bdbc23ba8c5cfe3cfbdf832.svg "Repobeats analytics image")

@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+proxmox:
+  host: "{{ proxmox_exporter_api_host }}"
+  port: {{ proxmox_exporter_api_port }}
+  token_id: "{{ proxmox_exporter_token_id }}"
+  token_secret: "{{ proxmox_exporter_secret }}"
+  insecure_skip_verify: {{ proxmox_exporter_insecure_skip_verify | bool | lower }}
+
+server:
+  listen_address: "{{ proxmox_exporter_listen_address }}"
+  metrics_path: "{{ proxmox_exporter_metrics_path }}"

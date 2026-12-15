@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Proxmox VE exporter for Prometheus
+Documentation=https://github.com/bigtcze/pve-exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart={{ proxmox_exporter_binary_path }} -config %d/config.yml
+# Runs unprivileged; systemd hands it the root-only configuration.
+DynamicUser=yes
+LoadCredential=config.yml:{{ proxmox_exporter_config_dir }}/config.yml
+Restart=on-failure
+RestartSec=5
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

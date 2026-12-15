@@ -1,0 +1,23 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Disables the "No valid subscription" dialog of the Proxmox web UI. Runs after
+# every package operation, so the change survives upgrades of the web UI.
+set -eu
+
+file=/usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js
+marker='pve-no-subscription-notice'
+check="res\.data\.status\(\.toLowerCase()\)\? !== '[Aa]ctive'"
+
+if grep -q "$marker" "$file"; then
+    exit 0
+fi
+
+if ! grep -q "$check" "$file"; then
+    echo "unknown proxmox-widget-toolkit version, or another tool changed $file" \
+         "(look for it in /etc/apt/apt.conf.d and /etc/cron.*): subscription check not found" >&2
+    exit 0
+fi
+
+sed -i "s/$check/false \/* $marker *\//" "$file"
+systemctl try-restart pveproxy.service
+echo patched

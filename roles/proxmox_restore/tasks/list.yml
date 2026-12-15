@@ -1,0 +1,86 @@
+---
+# Lists the backups this node can restore from and the snapshots of its guests.
+# The results also stay in the facts proxmox_restore_backups and
+# proxmox_restore_snapshots, for the playbook to use.
+- name: Read the guests of the cluster
+  ansible.builtin.import_tasks: node.yml
+
+- name: Find the storages that hold backups
+  ansible.builtin.command: >-
+    pvesh get /nodes/{{ proxmox_restore_node }}/storage --content backup --enabled 1 --output-format json
+  register: proxmox_restore_storages
+  changed_when: false
+  check_mode: false
+
+- name: Read the backups
+  ansible.builtin.command: >-
+    pvesh get /nodes/{{ proxmox_restore_node }}/storage/{{ item }}/content --content backup --output-format json
+  loop: >-
+    {{ proxmox_restore_list_storages if proxmox_restore_list_storages | length > 0
+       else proxmox_restore_storages.stdout | from_json | selectattr('active', 'defined')
+            | selectattr('active') | map(attribute='storage') | list }}
+  register: proxmox_restore_contents
+  changed_when: false
+  check_mode: false
+
+- name: Read the snapshots
+  ansible.builtin.command: >-
+    pvesh get /nodes/{{ proxmox_restore_node }}/{{ item.value.type }}/{{ item.key }}/snapshot --output-format json
+  loop: >-
+    {{ proxmox_restore_vmlist | dict2items | selectattr('value.node', 'eq', proxmox_restore_node)
+       | selectattr('key', 'in', proxmox_restore_wanted if proxmox_restore_wanted else proxmox_restore_vmlist.keys() | list) }}
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    proxmox_restore_wanted: "{{ proxmox_restore_list_vmids | map('string') | list }}"
+  register: proxmox_restore_snapshot_lists
+  when: proxmox_restore_list_snapshots | bool
+  changed_when: false
+  check_mode: false
+
+- name: Collect the backups
+  ansible.builtin.set_fact:
+    proxmox_restore_backups: >-
+      {{ (proxmox_restore_found | selectattr('vmid', 'in', proxmox_restore_wanted)
+          if proxmox_restore_wanted else proxmox_restore_found)
+         | sort(attribute='ctime') | list }}
+    proxmox_restore_snapshots: []
+  vars:
+    proxmox_restore_found: >-
+      {{ proxmox_restore_contents.results | map(attribute='stdout') | map('from_json') | flatten
+         | selectattr('vmid', 'defined') | list }}
+    proxmox_restore_wanted: "{{ proxmox_restore_list_vmids | map('int') | list }}"
+
+# Every guest has a pseudo-snapshot called "current"; it is left out.
+- name: Collect the snapshots
+  ansible.builtin.set_fact:
+    proxmox_restore_snapshots: >-
+      {{ proxmox_restore_snapshots
+         + (item.stdout | from_json | rejectattr('name', 'eq', 'current')
+            | map('combine', {'vmid': item.item.key | int}) | list) }}
+  loop: "{{ proxmox_restore_snapshot_lists.results | default([]) | selectattr('stdout', 'defined') }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+
+- name: Show the backups and snapshots
+  ansible.builtin.debug:
+    msg: "{{ proxmox_restore_report.splitlines() }}"
+  vars:
+    proxmox_restore_report: |
+      Backups that {{ proxmox_restore_node }} can restore, oldest first:
+      {% for backup in proxmox_restore_backups %}
+      {{ '%-6s %-4s %s %9s  %s  %s' | format(backup.vmid, backup.subtype | default('?'),
+           '%Y-%m-%d %H:%M' | strftime(backup.ctime), backup.size | default(0) | human_readable,
+           backup.volid, backup.notes | default('')) | trim }}
+      {% else %}
+      (none)
+      {% endfor %}
+      {% if proxmox_restore_list_snapshots | bool %}
+      Snapshots of the guests on {{ proxmox_restore_node }}:
+      {% for snapshot in proxmox_restore_snapshots %}
+      {{ '%-6s %s %-24s %s' | format(snapshot.vmid, '%Y-%m-%d %H:%M' | strftime(snapshot.snaptime | default(0)),
+           snapshot.name, snapshot.description | default('') | trim) | trim }}
+      {% else %}
+      (none)
+      {% endfor %}
+      {% endif %}

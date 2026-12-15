@@ -1,0 +1,53 @@
+---
+# One scheduled zpool operation, scrub or trim, for the pools in
+# zfs_schedule_pools. Timers of pools no longer in that list are switched off.
+- name: "Install the timer for {{ zfs_schedule_kind }}"
+  ansible.builtin.template:
+    src: zfs-scheduled.timer.j2
+    dest: "/etc/systemd/system/zfs-scheduled-{{ zfs_schedule_kind }}@.timer"
+    owner: root
+    group: root
+    mode: "0644"
+  register: zfs_schedule_timer
+  when: zfs_schedule_pools | length > 0
+
+- name: "Set the timer of each pool for {{ zfs_schedule_kind }}"
+  ansible.builtin.systemd_service:
+    name: "zfs-scheduled-{{ zfs_schedule_kind }}@{{ item }}.timer"
+    daemon_reload: true
+    enabled: "{{ zfs_schedule_enabled | bool }}"
+    state: >-
+      {{ (not zfs_schedule_enabled | bool) | ternary('stopped',
+         zfs_schedule_timer is changed | ternary('restarted', 'started')) }}
+  loop: "{{ zfs_schedule_pools }}"
+  when: not ansible_check_mode
+
+- name: "Find the timers in use for {{ zfs_schedule_kind }}"
+  ansible.builtin.find:
+    paths: /etc/systemd/system/timers.target.wants
+    patterns: "zfs-scheduled-{{ zfs_schedule_kind }}@*.timer"
+    file_type: any
+  register: zfs_schedule_enabled_timers
+
+- name: "Switch off the timers of other pools for {{ zfs_schedule_kind }}"
+  ansible.builtin.systemd_service:
+    name: "zfs-scheduled-{{ zfs_schedule_kind }}@{{ item }}.timer"
+    enabled: false
+    state: stopped
+  loop: >-
+    {{ zfs_schedule_enabled_timers.files | map(attribute='path') | map('basename')
+       | map('regex_replace', '^zfs-scheduled-' ~ zfs_schedule_kind ~ '@(.*)[.]timer$', '\1')
+       | reject('in', zfs_schedule_pools) | list }}
+
+# Debian and Ubuntu scrub and trim from cron unless this pool property says
+# otherwise; without it a pool would be handled by two schedulers. In check
+# mode a pool that the role would create does not exist yet and is skipped.
+- name: "Switch off the distribution schedule for {{ zfs_schedule_kind }}"
+  community.general.zfs:
+    name: "{{ item }}"
+    state: present
+    extra_zfs_properties: "{{ {'org.debian:periodic-' ~ zfs_schedule_kind: 'disable'} }}"
+  loop: "{{ zfs_schedule_pools }}"
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - not ansible_check_mode or item in zfs_pool_names.stdout_lines

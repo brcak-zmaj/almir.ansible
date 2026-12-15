@@ -1,0 +1,148 @@
+---
+# Every setting of the zfs role. OpenZFS must already be installed.
+
+# =============================================================================
+# ARC size
+# =============================================================================
+# Sized from the installed memory. These suit a hypervisor, where guests need
+# most of the memory; set the two *_bytes values for a file server.
+#   up to 16 GiB   512 MiB fixed
+#   up to 32 GiB   1 GiB fixed
+#   up to 64 GiB   RAM/16 minimum, RAM/8 maximum
+#   above 64 GiB   RAM/32 minimum, RAM/6 maximum
+# 0 means the OpenZFS default.
+zfs_ram_gb: "{{ (ansible_facts['memtotal_mb'] / 1024) | int }}"
+zfs_arc_min_bytes: >-
+  {{ 536870911 if zfs_ram_gb | int <= 16
+     else 1073741823 if zfs_ram_gb | int <= 32
+     else (zfs_ram_gb | int * 1073741824 // 16) if zfs_ram_gb | int <= 64
+     else (zfs_ram_gb | int * 1073741824 // 32) }}
+zfs_arc_max_bytes: >-
+  {{ 536870912 if zfs_ram_gb | int <= 16
+     else 1073741824 if zfs_ram_gb | int <= 32
+     else (zfs_ram_gb | int * 1073741824 // 8) if zfs_ram_gb | int <= 64
+     else (zfs_ram_gb | int * 1073741824 // 6) }}
+
+# =============================================================================
+# Kernel module options
+# =============================================================================
+# false: the role does not touch any module option.
+zfs_manage_module_options: true
+
+# The one file holding the options. This is the file the Proxmox installer
+# writes, so there is a single source of truth.
+zfs_modprobe_file: /etc/modprobe.d/zfs.conf
+
+# Further options besides the ARC size, for example
+#   {zfs_txg_timeout: 5, l2arc_noprefetch: 0, l2arc_write_max: 524288000}
+# Names are checked against the loaded module.
+zfs_module_parameters: {}
+
+# Older files to delete. The role stops if another file in /etc/modprobe.d sets
+# one of the managed options, because the result would depend on file names.
+zfs_obsolete_modprobe_files: []
+
+# Also write the values to the running module, so no reboot is needed.
+zfs_apply_runtime: true
+
+# Rebuild the initramfs when the options change (needed with a ZFS root).
+zfs_update_initramfs: true
+
+# =============================================================================
+# Kernel memory settings
+# =============================================================================
+# Written to zfs_sysctl_file; empty removes the file. Example for hosts that
+# suffer from kcompactd lockups under ARC pressure:
+#   vm.compaction_proactiveness: 0
+#   vm.watermark_boost_factor: 0
+#   vm.compact_unevictable_allowed: 0
+zfs_sysctl_settings: {}
+zfs_sysctl_file: /etc/sysctl.d/90-zfs.conf
+
+# =============================================================================
+# Pools and datasets
+# =============================================================================
+# Pool properties, and the properties of each pool's root dataset. A pool that
+# does not exist is created from vdevs; the disks of an existing pool are never
+# changed, and pools are never destroyed.
+#   - name: tank
+#     vdevs:                       # only used to create the pool
+#       - type: mirror
+#         disks: [/dev/disk/by-id/ata-DISK1, /dev/disk/by-id/ata-DISK2]
+#     properties: {autotrim: "on"}
+#     filesystem_properties: {compression: lz4, atime: "off"}
+# vdev types and every other option: community.general.zpool.
+zfs_pools: []
+
+# Datasets and volumes. state: absent destroys one, with all its data.
+#   - name: tank/backups
+#     properties: {compression: zstd, recordsize: 1M, quota: 2T}
+#   - {name: tank/old, state: absent}
+zfs_datasets: []
+
+# =============================================================================
+# Scrub and trim schedules
+# =============================================================================
+# Each pool gets a systemd timer, zfs-scheduled-scrub@<pool>.timer, that starts
+# the zfs-scrub@<pool>.service shipped with OpenZFS. Schedules are systemd
+# calendar expressions, see systemd.time(7). Debian and Ubuntu also scrub and
+# trim from cron; that is switched off for the pools managed here.
+
+# false: the role leaves scrubbing as the distribution set it up.
+zfs_scrub_manage: true
+# false: no scheduled scrubs for the managed pools.
+zfs_scrub_enabled: true
+# The default is the second Sunday of the month, which is also when Debian scrubs.
+zfs_scrub_schedule: "Sun *-*-08..14 00:24:00"
+# Empty: every imported pool.
+zfs_scrub_pools: []
+
+# Pools to trim on a schedule: pools on SSD or NVMe drives. The role stops on a
+# pool where no disk supports trim. The autotrim pool property is the
+# continuous alternative.
+zfs_trim_pools: []
+# The default is the first Sunday of the month, which is also when Debian trims.
+zfs_trim_schedule: "Sun *-*-01..07 00:24:00"
+
+# =============================================================================
+# Automatic snapshots (sanoid)
+# =============================================================================
+# true: install sanoid and write /etc/sanoid/sanoid.conf from the settings
+# below. sanoid takes and prunes snapshots on its own timer. false: the role
+# leaves sanoid alone; to stop it, remove its datasets here first.
+# On Proxmox VE, do not snapshot guest disks this way: Proxmox can only roll a
+# disk back to its latest snapshot, so newer sanoid snapshots block rollbacks.
+zfs_sanoid_enabled: false
+
+# Retention policies, referred to by use_template. Counts are snapshots to keep.
+zfs_sanoid_templates:
+  production:
+    frequently: 0
+    hourly: 36
+    daily: 30
+    monthly: 3
+    yearly: 0
+    autosnap: true
+    autoprune: true
+
+# Datasets to snapshot, with their policy and any sanoid setting, for example
+#   tank/data: {use_template: production, recursive: true}
+zfs_sanoid_datasets: {}
+
+# =============================================================================
+# Snapshot actions (tasks_from: snapshot)
+# =============================================================================
+# One-off actions, run with include_role and tasks_from.
+# list, create, rollback, clone or destroy
+zfs_snapshot_action: list
+# The dataset or volume, for example tank/data. Empty with list: every dataset.
+zfs_snapshot_dataset: ""
+# The snapshot name, the part after "@".
+zfs_snapshot_name: ""
+# create, destroy and list: include child datasets.
+zfs_snapshot_recursive: false
+# clone: the new dataset that receives the snapshot's contents.
+zfs_snapshot_clone_target: ""
+# rollback: also destroy snapshots newer than the one rolled back to. Without
+# this a rollback past newer snapshots fails.
+zfs_snapshot_rollback_destroy_newer: false

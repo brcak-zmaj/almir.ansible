@@ -1,0 +1,131 @@
+---
+- name: Check the API token settings
+  ansible.builtin.assert:
+    that:
+      - proxmox_exporter_token_id is match('^[^@!]+@[^@!]+![^@!]+$')
+      - proxmox_exporter_token_secret | length > 0 or proxmox_exporter_token_secret_file | length > 0
+    fail_msg: >-
+      proxmox_exporter_token_id must look like user@realm!token, and either
+      proxmox_exporter_token_secret or proxmox_exporter_token_secret_file must be set.
+    quiet: true
+  tags: [proxmox_exporter]
+
+- name: Check that the token can be created here
+  when: proxmox_exporter_manage_token | bool
+  tags: [proxmox_exporter]
+  block:
+    - name: Look for the Proxmox VE user tool
+      ansible.builtin.stat:
+        path: /usr/sbin/pveum
+      register: proxmox_exporter_pveum
+
+    - name: Stop on a host without Proxmox VE
+      ansible.builtin.assert:
+        that: proxmox_exporter_pveum.stat.exists
+        fail_msg: >-
+          This host does not run Proxmox VE, so the role cannot create the API
+          token here. Set proxmox_exporter_manage_token: false and give a token.
+        quiet: true
+
+- name: Create the service account and its API token
+  ansible.builtin.include_role:
+    name: brcak_zmaj.almir_ansible.proxmox
+    tasks_from: access.yml
+    apply:
+      tags: [proxmox_exporter]
+  vars:
+    proxmox_roles: []
+    proxmox_groups: []
+    proxmox_users:
+      - userid: "{{ proxmox_exporter_token_user }}"
+        comment: Prometheus exporter (API token only)
+    proxmox_tokens:
+      - userid: "{{ proxmox_exporter_token_user }}"
+        tokenid: "{{ proxmox_exporter_token_name }}"
+        privsep: false
+        comment: pve-exporter
+    proxmox_acls:
+      - {path: /, role: PVEAuditor, user: "{{ proxmox_exporter_token_user }}"}
+    proxmox_token_secret_dir: "{{ proxmox_exporter_token_secret_file | dirname }}"
+  when: proxmox_exporter_manage_token | bool
+  tags: [proxmox_exporter]
+
+- name: Download the exporter
+  ansible.builtin.get_url:
+    url: "{{ proxmox_exporter_release_url }}/pve-exporter-linux-{{ proxmox_exporter_architectures[ansible_facts['architecture']] }}"
+    dest: "{{ proxmox_exporter_binary_path }}"
+    checksum: "sha256:{{ proxmox_exporter_release_url }}/checksums.txt"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart pve-exporter
+  tags: [proxmox_exporter]
+
+- name: Look for the token secret file
+  ansible.builtin.stat:
+    path: "{{ proxmox_exporter_token_secret_file }}"
+  register: proxmox_exporter_secret_stat
+  when: proxmox_exporter_token_secret | length == 0
+  tags: [proxmox_exporter]
+
+# In a dry run the token has not been created yet, so a missing file is fine.
+- name: Stop if the token secret file is missing
+  ansible.builtin.assert:
+    that: proxmox_exporter_secret_stat.stat.exists or ansible_check_mode
+    fail_msg: "{{ proxmox_exporter_token_secret_file }} does not exist. Set the token secret or the right file."
+    quiet: true
+  when: proxmox_exporter_token_secret | length == 0
+  tags: [proxmox_exporter]
+
+- name: Read the token secret
+  ansible.builtin.slurp:
+    src: "{{ proxmox_exporter_token_secret_file }}"
+  register: proxmox_exporter_secret_content
+  when:
+    - proxmox_exporter_token_secret | length == 0
+    - proxmox_exporter_secret_stat.stat.exists
+  no_log: true
+  tags: [proxmox_exporter]
+
+- name: Create the configuration directory
+  ansible.builtin.file:
+    path: "{{ proxmox_exporter_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  tags: [proxmox_exporter]
+
+- name: Write the configuration
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: "{{ proxmox_exporter_config_dir }}/config.yml"
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    proxmox_exporter_secret: >-
+      {{ proxmox_exporter_token_secret if proxmox_exporter_token_secret | length > 0
+         else proxmox_exporter_secret_content.content | default('') | b64decode | trim }}
+  no_log: true
+  notify: Restart pve-exporter
+  tags: [proxmox_exporter]
+
+- name: Install the service
+  ansible.builtin.template:
+    src: pve-exporter.service.j2
+    dest: /etc/systemd/system/pve-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart pve-exporter
+  tags: [proxmox_exporter]
+
+- name: Enable the service
+  ansible.builtin.systemd_service:
+    name: pve-exporter.service
+    daemon_reload: true
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+  tags: [proxmox_exporter]

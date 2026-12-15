@@ -1,0 +1,9 @@
+---
+zfs_initramfs_commands:
+  Debian: [update-initramfs, -u, -k, all]
+  RedHat: [dracut, --force, --regenerate-all]
+  Archlinux: [mkinitcpio, -P]
+
+zfs_effective_module_parameters: >-
+  {{ {'zfs_arc_min': zfs_arc_min_bytes | int, 'zfs_arc_max': zfs_arc_max_bytes | int}
+     | combine(zfs_module_parameters) }}

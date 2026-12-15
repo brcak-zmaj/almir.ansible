@@ -1,0 +1,40 @@
+---
+# Access control lives in the cluster file system and is shared by all nodes of
+# a cluster, so it is changed from one node per cluster: the first host of the
+# play that belongs to it. A cluster is recognised by its root CA, which all of
+# its nodes share and which no other cluster or standalone node has.
+- name: Read the cluster membership
+  ansible.builtin.slurp:
+    src: /etc/pve/.members
+  register: proxmox_members_file
+
+- name: Read the cluster certificate authority
+  ansible.builtin.stat:
+    path: /etc/pve/pve-root-ca.pem
+    checksum_algorithm: sha256
+  register: proxmox_root_ca
+
+- name: Identify the cluster
+  ansible.builtin.set_fact:
+    proxmox_cluster: "{{ proxmox_members.cluster | default({}) }}"
+    proxmox_cluster_nodes: "{{ proxmox_members.nodelist | default({}) }}"
+    proxmox_cluster_id: "{{ proxmox_root_ca.stat.checksum }}"
+  vars:
+    proxmox_members: "{{ proxmox_members_file.content | b64decode | from_json }}"
+
+- name: Choose the node that applies cluster-wide changes
+  ansible.builtin.set_fact:
+    proxmox_cluster_primary: >-
+      {{ (ansible_play_hosts | map('extract', hostvars)
+          | selectattr('proxmox_cluster_id', 'defined')
+          | selectattr('proxmox_cluster_id', 'eq', proxmox_cluster_id)
+          | map(attribute='inventory_hostname') | first) == inventory_hostname }}
+
+- name: Check that the cluster has quorum
+  ansible.builtin.assert:
+    that: proxmox_cluster.quorate | default(1) | int == 1
+    fail_msg: >-
+      The cluster {{ proxmox_cluster.name | default('') }} has no quorum, so its
+      configuration is read-only. Bring enough nodes online first.
+    quiet: true
+  when: proxmox_cluster_primary

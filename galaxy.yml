@@ -1,6 +1,6 @@
 namespace: brcak_zmaj
 name: almir_ansible
-version: 1.7.1
+version: 2.0.0
 readme: README.md
 authors:
   - Almir Zohorovic
@@ -10,3 +10,4 @@ license:
 repository: https://github.com/brcak-zmaj/almir.ansible
 dependencies:
   community.docker: ">=3.0.0"
+  community.general: ">=11.0.0"

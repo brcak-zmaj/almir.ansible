@@ -1,0 +1,16 @@
+---
+- name: Write the kernel memory settings
+  ansible.builtin.template:
+    src: sysctl.conf.j2
+    dest: "{{ zfs_sysctl_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: zfs_sysctl_settings | length > 0
+  notify: Apply the kernel memory settings
+
+- name: Remove the kernel memory settings file
+  ansible.builtin.file:
+    path: "{{ zfs_sysctl_file }}"
+    state: absent
+  when: zfs_sysctl_settings | length == 0

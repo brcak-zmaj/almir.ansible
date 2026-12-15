@@ -1,0 +1,26 @@
+---
+- name: Install the KSM control daemon
+  ansible.builtin.apt:
+    name: ksm-control-daemon
+    state: present
+  register: proxmox_ksm_package
+
+# In check mode a package that would be installed is not there yet.
+- name: Tune and enable ksmtuned
+  when: not (ansible_check_mode and proxmox_ksm_package is changed)
+  block:
+    - name: Tune ksmtuned for the installed memory
+      ansible.builtin.lineinfile:
+        path: /etc/ksmtuned.conf
+        regexp: '^#?\s*{{ item.key }}='
+        line: "{{ item.key }}={{ item.value }}"
+      loop:
+        - {key: KSM_THRES_COEF, value: "{{ proxmox_ksm_thres_coef }}"}
+        - {key: KSM_SLEEP_MSEC, value: "{{ proxmox_ksm_sleep_msec }}"}
+      notify: Restart ksmtuned
+
+    - name: Enable ksmtuned
+      ansible.builtin.systemd_service:
+        name: ksmtuned
+        enabled: true
+        state: started

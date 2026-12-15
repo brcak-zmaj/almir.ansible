@@ -1,0 +1,17 @@
+---
+# Facts every task file needs: the Proxmox node name and the cluster-wide list of
+# guests.
+- name: Read the node name
+  ansible.builtin.slurp:
+    src: /etc/pve/.members
+  register: proxmox_restore_members
+
+- name: Read the guest list of the cluster
+  ansible.builtin.slurp:
+    src: /etc/pve/.vmlist
+  register: proxmox_restore_vmlist_file
+
+- name: Index the guests
+  ansible.builtin.set_fact:
+    proxmox_restore_node: "{{ (proxmox_restore_members.content | b64decode | from_json).nodename }}"
+    proxmox_restore_vmlist: "{{ (proxmox_restore_vmlist_file.content | b64decode | from_json).ids | default({}) }}"

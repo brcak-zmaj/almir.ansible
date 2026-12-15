@@ -1,0 +1,188 @@
+---
+# Included once per entry of proxmox_restore_guests as proxmox_restore_guest.
+- name: Roll back to a snapshot
+  when: proxmox_restore_guest.snapshot is defined
+  vars:
+    proxmox_restore_target: "{{ proxmox_restore_vmlist[proxmox_restore_guest.vmid | string] | default({}) }}"
+  block:
+    - name: Check the guest to roll back
+      ansible.builtin.assert:
+        that: proxmox_restore_target.node | default('') == proxmox_restore_node
+        fail_msg: >-
+          Guest {{ proxmox_restore_guest.vmid }}
+          {{ ('is on node ' ~ proxmox_restore_target.node ~ '; run the rollback there') if proxmox_restore_target.node is defined else 'does not exist' }}.
+        quiet: true
+
+    - name: Roll the guest back to the snapshot
+      ansible.builtin.command:
+        argv: >-
+          {{ (proxmox_restore_target.type == 'qemu') | ternary(['qm'], ['pct'])
+             + ['rollback', proxmox_restore_guest.vmid | string, proxmox_restore_guest.snapshot]
+             + (['--start', '1'] if proxmox_restore_guest.start | default(proxmox_restore_start) | bool else []) }}
+      changed_when: true
+
+- name: Restore from a backup
+  when: proxmox_restore_guest.snapshot is not defined
+  block:
+    - name: Find the newest backup of the guest
+      ansible.builtin.command:
+        argv:
+          - pvesh
+          - get
+          - "/nodes/{{ proxmox_restore_node }}/storage/{{ proxmox_restore_guest.backup_storage | default(proxmox_restore_backup_storage) }}/content"
+          - --content
+          - backup
+          - --vmid
+          - "{{ proxmox_restore_guest.from_vmid | string }}"
+          - --output-format
+          - json
+      register: proxmox_restore_found
+      when: proxmox_restore_guest.from_vmid is defined
+      changed_when: false
+      check_mode: false
+
+    - name: Describe the backup
+      ansible.builtin.set_fact:
+        proxmox_restore_source: >-
+          {{ (proxmox_restore_found.stdout | from_json | sort(attribute='ctime') | last)
+             if proxmox_restore_guest.from_vmid is defined
+             else {'volid': proxmox_restore_archive, 'vmid': proxmox_restore_parsed[1] | default(none),
+                   'subtype': proxmox_restore_parsed[0] | default(none)} }}
+      vars:
+        proxmox_restore_archive: >-
+          {{ proxmox_restore_guest.archive | string
+             if ':' in proxmox_restore_guest.archive | string or proxmox_restore_guest.archive | string is match('/')
+             else proxmox_restore_backup_dir ~ '/' ~ proxmox_restore_guest.archive }}
+        # vzdump-qemu-104-... or, on Proxmox Backup Server, backup/vm/104/...
+        proxmox_restore_parsed: >-
+          {{ (proxmox_restore_archive | regex_findall('vzdump-(qemu|lxc)-([0-9]+)-')
+              + proxmox_restore_archive | regex_findall('backup/(vm|ct)/([0-9]+)/'))
+             | first | default([]) }}
+      failed_when: proxmox_restore_guest.from_vmid is defined and proxmox_restore_found.stdout | from_json | length == 0
+
+    - name: Read the next free guest ID
+      ansible.builtin.command: pvesh get /cluster/nextid
+      register: proxmox_restore_nextid
+      when: proxmox_restore_guest.vmid | default('') | string == 'auto'
+      changed_when: false
+      check_mode: false
+
+    - name: Plan the restore
+      ansible.builtin.set_fact:
+        proxmox_restore_plan:
+          type: "{{ proxmox_restore_type }}"
+          source_vmid: "{{ proxmox_restore_source.vmid }}"
+          vmid: "{{ proxmox_restore_vmid }}"
+          existing: "{{ proxmox_restore_vmlist[proxmox_restore_vmid] | default({}) }}"
+          tool: "{{ (proxmox_restore_type == 'qemu') | ternary('qm', 'pct') }}"
+      vars:
+        proxmox_restore_type: >-
+          {{ {'vm': 'qemu', 'ct': 'lxc'}.get(proxmox_restore_source.subtype, proxmox_restore_source.subtype) }}
+        proxmox_restore_vmid: >-
+          {{ (proxmox_restore_nextid.stdout | trim) if proxmox_restore_guest.vmid | default('') | string == 'auto'
+             else proxmox_restore_guest.vmid | default(proxmox_restore_source.vmid) | string }}
+
+    - name: "Check the source {{ proxmox_restore_source.volid }}"
+      ansible.builtin.assert:
+        that:
+          - proxmox_restore_plan.type in ['qemu', 'lxc']
+          - proxmox_restore_plan.vmid is match('^[0-9]+$')
+        fail_msg: >-
+          {{ proxmox_restore_source.volid }} is not a Proxmox backup: the file name must
+          start with vzdump-qemu- or vzdump-lxc-, as vzdump wrote it, or it must be a
+          Proxmox Backup Server volume.
+        quiet: true
+
+    - name: "Check the existing guest {{ proxmox_restore_plan.vmid }}"
+      ansible.builtin.assert:
+        that:
+          - proxmox_restore_guest.overwrite | default(false) | bool
+          - proxmox_restore_plan.existing.node == proxmox_restore_node
+          - proxmox_restore_plan.existing.type == proxmox_restore_plan.type
+        fail_msg: >-
+          Guest {{ proxmox_restore_plan.vmid }} exists ({{ proxmox_restore_plan.existing.type }}
+          on node {{ proxmox_restore_plan.existing.node }}). It can be replaced only with
+          overwrite: true, from its own node, and by a backup of the same type.
+        quiet: true
+      when: proxmox_restore_plan.existing | length > 0
+
+    # pct restore puts a container on the storage "local" unless told otherwise,
+    # so the storage of the backed-up root disk is used, as qmrestore does for VMs.
+    - name: Read the root disk storage of the container backup
+      ansible.builtin.command:
+        argv:
+          - pvesh
+          - get
+          - "/nodes/{{ proxmox_restore_node }}/vzdump/extractconfig"
+          - --volume
+          - "{{ proxmox_restore_source.volid }}"
+      register: proxmox_restore_backup_config
+      when:
+        - proxmox_restore_plan.type == 'lxc'
+        - proxmox_restore_guest.storage is not defined
+      changed_when: false
+      check_mode: false
+
+    - name: "Read the state of guest {{ proxmox_restore_plan.vmid }}"
+      ansible.builtin.command:
+        argv: ["{{ proxmox_restore_plan.tool }}", status, "{{ proxmox_restore_plan.vmid }}"]
+      register: proxmox_restore_state
+      when: proxmox_restore_plan.existing | length > 0
+      changed_when: false
+      check_mode: false
+
+    - name: "Stop guest {{ proxmox_restore_plan.vmid }}"
+      ansible.builtin.command:
+        argv: ["{{ proxmox_restore_plan.tool }}", stop, "{{ proxmox_restore_plan.vmid }}"]
+      when:
+        - proxmox_restore_plan.existing | length > 0
+        - "'running' in proxmox_restore_state.stdout"
+      changed_when: true
+
+    - name: "Restore the backup as guest {{ proxmox_restore_plan.vmid }}"
+      ansible.builtin.command:
+        argv: >-
+          {{ (['qmrestore', proxmox_restore_source.volid, proxmox_restore_plan.vmid]
+              if proxmox_restore_plan.type == 'qemu'
+              else ['pct', 'restore', proxmox_restore_plan.vmid, proxmox_restore_source.volid])
+             + (['--force', '1'] if proxmox_restore_plan.existing else [])
+             + (['--unique', '1'] if proxmox_restore_unique | bool else [])
+             + (['--allow-identity-mismatch', '1'] if proxmox_restore_guest.allow_identity_mismatch | default(false) | bool else [])
+             + (['--storage', proxmox_restore_storage] if proxmox_restore_storage | length > 0 else [])
+             + (['--pool', proxmox_restore_guest.pool] if proxmox_restore_guest.pool is defined else [])
+             + (['--bwlimit', proxmox_restore_guest.bwlimit | string] if proxmox_restore_guest.bwlimit is defined else [])
+             + (['--live-restore', '1'] if proxmox_restore_guest.live_restore | default(false) | bool else []) }}
+      vars:
+        proxmox_restore_storage: >-
+          {{ proxmox_restore_guest.storage
+             | default(proxmox_restore_backup_config.stdout | default('')
+                       | regex_findall('(?m)^rootfs: ([^:,]+):') | first | default('')) }}
+        proxmox_restore_unique: >-
+          {{ proxmox_restore_guest.unique
+             | default(proxmox_restore_plan.vmid != proxmox_restore_plan.source_vmid | string) }}
+      changed_when: true
+
+    - name: "Rename guest {{ proxmox_restore_plan.vmid }}"
+      ansible.builtin.command:
+        argv:
+          - "{{ proxmox_restore_plan.tool }}"
+          - set
+          - "{{ proxmox_restore_plan.vmid }}"
+          - "{{ (proxmox_restore_plan.type == 'qemu') | ternary('--name', '--hostname') }}"
+          - "{{ proxmox_restore_guest.name }}"
+      when: proxmox_restore_guest.name is defined
+      changed_when: true
+
+    - name: "Start guest {{ proxmox_restore_plan.vmid }}"
+      ansible.builtin.command:
+        argv: ["{{ proxmox_restore_plan.tool }}", start, "{{ proxmox_restore_plan.vmid }}"]
+      when:
+        - proxmox_restore_guest.start | default(proxmox_restore_start) | bool
+        - not proxmox_restore_guest.live_restore | default(false) | bool
+      changed_when: true
+
+    - name: Remember the new guest
+      ansible.builtin.set_fact:
+        proxmox_restore_vmlist: >-
+          {{ proxmox_restore_vmlist | combine({proxmox_restore_plan.vmid:
+               {'node': proxmox_restore_node, 'type': proxmox_restore_plan.type}}) }}

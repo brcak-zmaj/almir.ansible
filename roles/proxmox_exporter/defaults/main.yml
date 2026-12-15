@@ -1,0 +1,32 @@
+---
+# Installs the Go Prometheus exporter for Proxmox VE,
+# https://github.com/bigtcze/pve-exporter
+
+proxmox_exporter_version: v1.15.0
+proxmox_exporter_release_url: "https://github.com/bigtcze/pve-exporter/releases/download/{{ proxmox_exporter_version }}"
+proxmox_exporter_binary_path: /usr/local/bin/pve-exporter
+proxmox_exporter_config_dir: /etc/pve-exporter
+
+# The Proxmox API to scrape.
+proxmox_exporter_api_host: localhost
+proxmox_exporter_api_port: 8006
+# true accepts the self-signed certificate a fresh Proxmox host uses.
+proxmox_exporter_insecure_skip_verify: true
+
+# The API token the exporter uses.
+# true: the role creates a read-only service account on the Proxmox host it
+# runs on: the user below with the PVEAuditor role on /, and an API token that
+# has the rights of that user. The secret is kept in the cluster file system.
+# false: give a token you made yourself, with proxmox_exporter_token_id and one
+# of the two secret settings. Use this when the exporter runs on another host.
+proxmox_exporter_manage_token: true
+proxmox_exporter_token_user: pve-exporter@pve
+proxmox_exporter_token_name: exporter
+proxmox_exporter_token_id: "{{ proxmox_exporter_token_user }}!{{ proxmox_exporter_token_name }}"
+# The secret itself, or the path of a file on the exporter host that holds it.
+# The default file is where the proxmox role saves the secret of this token.
+proxmox_exporter_token_secret: ""
+proxmox_exporter_token_secret_file: "/etc/pve/priv/tokens/{{ proxmox_exporter_token_id | replace('!', '.') }}.token"
+
+proxmox_exporter_listen_address: ":9221"
+proxmox_exporter_metrics_path: /metrics

@@ -1,43 +1,37 @@
 ---
-# Preconfigure the Host
-- name: "Preconfigure the Host"
-  ansible.builtin.include_tasks: preconfig.yml
+- name: Configure APT repositories
+  ansible.builtin.import_tasks: repositories.yml
+  when: proxmox_manage_repositories | bool
+  tags: [proxmox, proxmox_repositories]
 
-# Repository and Package Management
-- name: "Configure repositories and install microcode"
-  ansible.builtin.include_tasks: ucode.yml
+- name: Upgrade the host
+  ansible.builtin.import_tasks: upgrade.yml
+  when: proxmox_upgrade | bool
+  tags: [proxmox, proxmox_upgrade]
 
-- name: "Install system packages"
-  ansible.builtin.include_tasks: packages.yml
+- name: Configure the host
+  ansible.builtin.import_tasks: host.yml
+  tags: [proxmox, proxmox_host]
 
-# System Tuning (CPU Governor and KSM)
-- name: "Configure system tuning (CPU governor and KSM)"
-  ansible.builtin.include_tasks: system_config.yml
+- name: Configure KSM
+  ansible.builtin.import_tasks: ksm.yml
+  when: proxmox_ksm_tuning_enabled | bool
+  tags: [proxmox, proxmox_ksm]
 
-# ZFS Tuning
-- name: "Configure ZFS tuning"
-  ansible.builtin.include_tasks: zfs-tune.yml
+- name: Configure backup defaults
+  ansible.builtin.import_tasks: vzdump.yml
+  when: proxmox_vzdump_options | length > 0
+  tags: [proxmox, proxmox_vzdump]
 
-# GPU Passthrough Configuration
-- name: "Configure PCIe passthrough for GPU"
-  ansible.builtin.include_tasks: pcie_passthrough.yml
-  when: pve_gpu_passthrough_enable | default(false)
+- name: Configure the subscription notice
+  ansible.builtin.import_tasks: subscription_notice.yml
+  tags: [proxmox, proxmox_subscription_notice]
 
-# Backup Configuration
-- name: "Configure VZDump backup settings"
-  ansible.builtin.include_tasks: vzdump.yml
+- name: Manage ISO images and container templates
+  ansible.builtin.import_tasks: media.yml
+  tags: [proxmox, proxmox_media]
 
-# Subscription Nag Removal
-- name: "Remove subscription nag"
-  ansible.builtin.include_tasks: subscription-nag.yml
-
-# ISO and LXC Template Management
-- name: "Manage ISO and LXC templates"
-  ansible.builtin.include_tasks: proxmox_ISO_manager.yml
-  tags: ISOs
-
-# VM/LXC Configuration Deployment
-- name: "Deploy VM and LXC configurations"
-  ansible.builtin.include_tasks: vm_config_deploy.yml
-  tags: vm_configs
-  when: pve_deploy_vm_configs | default(false)
+- name: Manage access control
+  ansible.builtin.import_tasks: access.yml
+  when: (proxmox_roles + proxmox_groups + proxmox_users + proxmox_tokens + proxmox_acls) | length > 0
+  tags: [proxmox, proxmox_access]

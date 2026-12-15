@@ -1,0 +1,42 @@
+---
+- name: Read the subscription status
+  ansible.builtin.command:
+    argv: [pvesh, get, /nodes/localhost/subscription, --output-format, json]
+  register: proxmox_subscription
+  changed_when: false
+  check_mode: false
+  when: >-
+    proxmox_repo_enterprise_enabled | bool
+    or (proxmox_repo_ceph_enabled | bool and proxmox_repo_ceph_component == 'enterprise')
+
+- name: Check that the enterprise repository can be used
+  ansible.builtin.assert:
+    that: (proxmox_subscription.stdout | from_json).status | lower == 'active'
+    fail_msg: >-
+      The enterprise repository needs an active subscription, and this node has
+      none ({{ (proxmox_subscription.stdout | from_json).message | default('') }}).
+      Add the key in the web UI, or use the no-subscription repository.
+    quiet: true
+  when: proxmox_subscription is not skipped
+
+- name: Write the repository files
+  ansible.builtin.template:
+    src: apt.sources.j2
+    dest: "/etc/apt/sources.list.d/{{ item.name }}.sources"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ proxmox_repositories }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Refresh the APT cache
+
+- name: Remove unwanted repository files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ proxmox_repo_absent_files }}"
+  notify: Refresh the APT cache
+
+- name: Apply repository changes before installing anything
+  ansible.builtin.meta: flush_handlers

@@ -1,0 +1,10 @@
+---
+# From /proc/meminfo and /proc/swaps, read by the role.
+zram_memtotal_mib: >-
+  {{ (zram_proc.results[0].content | b64decode
+      | regex_findall('MemTotal:\s+(\d+)') | first | int) // 1024 }}
+zram_device_active: "{{ ('/dev/' ~ zram_device_name) in (zram_proc.results[1].content | b64decode).split() }}"
+# zram-generator creates no device on a host with more memory than the limit.
+zram_device_wanted: >-
+  {{ zram_host_memory_limit | string in ['none', '']
+     or zram_memtotal_mib | int <= zram_host_memory_limit | int }}
