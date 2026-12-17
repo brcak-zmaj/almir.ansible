@@ -1,0 +1,20 @@
+---
+- name: Create the containers
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Start a container
+      community.docker.docker_container:
+        name: "{{ inventory_hostname }}"
+        image: "{{ image }}"
+        command: sleep infinity
+      delegate_to: localhost
+
+    - name: Install Python
+      ansible.builtin.raw: |
+        if command -v apt-get >/dev/null; then
+          apt-get update && apt-get install -y python3 sudo
+        else
+          dnf install -y python3 sudo
+        fi
+      changed_when: true

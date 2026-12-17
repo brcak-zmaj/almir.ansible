@@ -7,10 +7,15 @@ authors:
 description: Ansible roles and collections for server management tasks
 license:
   - GPL-3.0-or-later
+tags:
+  - linux
+  - infrastructure
+
 repository: https://github.com/brcak-zmaj/almir.ansible
 dependencies:
   community.docker: ">=3.0.0"
   community.general: ">=11.0.0"
+  ansible.posix: ">=1.5.0"
 
 # Local-only files that must not be packaged
 build_ignore:
@@ -18,4 +23,7 @@ build_ignore:
   - .gitignore
   - push.sh
   - .github
+  - extensions
+  - .ansible-lint
+  - .ansible-lint-ignore
   - VERSION_CONTROL_GUIDE.md

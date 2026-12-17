@@ -23,6 +23,15 @@
       become: true
       when: mullvad_browser_add_repository | bool
 
+    - name: Install gpg, which apt_repository needs
+      ansible.builtin.apt:
+        name: gpg
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      become: true
+      when: mullvad_browser_add_repository | bool
+
     - name: Add Mullvad apt repository
       ansible.builtin.apt_repository:
         repo: "deb [signed-by={{ mullvad_browser_debian_keyring_path }} arch={{ ansible_architecture | replace('x86_64', 'amd64') | replace('aarch64', 'arm64') }}] {{ mullvad_browser_debian_repo_url }} stable main"

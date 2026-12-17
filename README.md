@@ -6,6 +6,25 @@
 [![GitHub Last Commit](https://img.shields.io/github/last-commit/brcak-zmaj/almir.ansible)](https://github.com/brcak-zmaj/almir.ansible/commits)
 [![GitHub Contributors](https://img.shields.io/github/contributors/brcak-zmaj/almir.ansible)](https://github.com/brcak-zmaj/almir.ansible/graphs/contributors)
 
+## How This Is Tested
+
+[![CI](https://github.com/brcak-zmaj/almir.ansible/actions/workflows/ci.yml/badge.svg)](https://github.com/brcak-zmaj/almir.ansible/actions/workflows/ci.yml)
+
+Every push runs `ansible-lint` and a [Molecule](https://docs.ansible.com/projects/molecule/)
+test. Molecule applies `motd`, `cifs_utils`, `astral_uv`, `debloat` and
+`mullvad_browser` to Debian 13, Ubuntu 24.04, Rocky Linux 9 and Fedora 45
+containers, then applies them again and expects no changes. Roles that need a
+real kernel or running services are not covered by these tests.
+
+To run the same checks locally (needs Docker):
+
+```bash
+pip install -r .github/requirements.txt
+ansible-galaxy collection install . --force
+ansible-lint
+molecule test
+```
+
 ## Ansible Version Compatibility
 
 The collection is tested and supported with `ansible-core >= 2.16`.

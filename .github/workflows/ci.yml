@@ -1,0 +1,61 @@
+---
+# Lint and Molecule on every push. A tagged version gets a GitHub release once both pass.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -r .github/requirements.txt
+      - run: ansible-galaxy collection install .
+      - run: ansible-lint --offline
+
+  molecule:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -r .github/requirements.txt
+      - run: ansible-galaxy collection install .
+      - run: molecule test
+
+  release:
+    if: github.event_name == 'push'
+    needs: [lint, molecule]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # push.sh pushes the branch and then the tag: release one at a time.
+    concurrency: release
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create the release if it is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(sed -n 's/^version: *//p' galaxy.yml)"
+          if ! git ls-remote --exit-code --tags origin "$tag" >/dev/null; then
+            echo "$tag is not tagged yet."
+          elif gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released."
+          else
+            git fetch -q --depth 1 origin tag "$tag"
+            gh release create "$tag" --verify-tag --generate-notes \
+              --notes "$(git log -1 --format=%B "$tag^{commit}")"
+          fi

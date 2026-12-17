@@ -1,0 +1,5 @@
+---
+# Findings in older roles are listed in .ansible-lint-ignore. Remove a line once fixed.
+profile: production
+kinds:
+  - yaml: extensions/molecule/*/inventory.yml

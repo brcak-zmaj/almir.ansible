@@ -1,0 +1,14 @@
+---
+# Containers are listed in inventory.yml, roles in converge.yml.
+ansible:
+  executor:
+    args:
+      ansible_playbook:
+        - --inventory=${MOLECULE_SCENARIO_DIRECTORY}/inventory.yml
+scenario:
+  test_sequence:
+    - destroy
+    - create
+    - converge
+    - idempotence
+    - destroy

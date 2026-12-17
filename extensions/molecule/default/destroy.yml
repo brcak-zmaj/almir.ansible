@@ -1,0 +1,11 @@
+---
+- name: Destroy the containers
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Remove the container
+      community.docker.docker_container:
+        name: "{{ inventory_hostname }}"
+        state: absent
+        force_kill: true
+      delegate_to: localhost

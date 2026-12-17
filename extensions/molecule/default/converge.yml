@@ -1,0 +1,9 @@
+---
+- name: Apply the roles
+  hosts: all
+  roles:
+    - brcak_zmaj.almir_ansible.motd
+    - brcak_zmaj.almir_ansible.cifs_utils
+    - brcak_zmaj.almir_ansible.astral_uv
+    - brcak_zmaj.almir_ansible.debloat
+    - brcak_zmaj.almir_ansible.mullvad_browser
