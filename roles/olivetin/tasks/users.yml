@@ -1,18 +1,21 @@
 ---
-# Hashes user passwords with Argon2id (OliveTin's required algorithm — see
-# https://docs.olivetin.app/security/local.html) and builds the user list
-# consumed by config.yaml.j2.
-#
-# Idempotency: naively re-hashing every run would produce a different salt
-# each time, so the rendered config would "change" (and restart OliveTin) on
-# every single playbook run even when nothing changed. Instead each user's
-# hash is cached in olivetin_state_dir; on the next run the plaintext is
-# verified against the cached hash with argon2.verify() and only re-hashed
-# if the password actually changed.
-#
-# The plaintext password is passed via stdin (the `stdin` command param),
-# never as a command-line argument — argv is visible to any local user via
-# `ps aux` for the process's lifetime, stdin is not.
+# Hashes passwords with Argon2id (https://docs.olivetin.app/security/local.html).
+# Hashes are cached so an unchanged password doesn't rewrite the config.
+# Passwords go through stdin, which `ps` cannot see.
+
+# The argon2 library is only in EPEL on RHEL clones
+- name: Enable EPEL (Rocky, Alma, CentOS)
+  ansible.builtin.package:
+    name: epel-release
+    state: present
+  become: true
+  when: ansible_facts['distribution'] in ['Rocky', 'AlmaLinux', 'CentOS']
+
+- name: Install the Argon2 Python library
+  ansible.builtin.package:
+    name: "{{ 'python3-argon2' if ansible_facts['os_family'] == 'Debian' else 'python3-argon2-cffi' }}"
+    state: present
+  become: true
 
 - name: Ensure OliveTin password-hash state directory exists
   ansible.builtin.file:
@@ -22,42 +25,37 @@
     owner: root
     group: root
   become: true
-  when: olivetin_users | length > 0
 
-- name: Hash user passwords using Argon2id (idempotent)
+- name: Hash user passwords using Argon2id
   ansible.builtin.command:
-    # NOTE: this must be a literal block (|), not folded (>-) — folded
-    # scalars fold same-indentation newlines into spaces, which destroys
-    # the indentation this Python code depends on for its if/with blocks.
+    # Literal block: folding would break the Python indentation
     cmd: |-
       python3 -c "
-      import sys, os
-      from passlib.hash import argon2
+      import pathlib, sys
+      from argon2 import PasswordHasher, exceptions
+      hasher, state = PasswordHasher(), pathlib.Path(sys.argv[1])
       password = sys.stdin.read()
-      if password.endswith(chr(10)):
-          password = password[:-1]
-      state_file = sys.argv[1]
-      if os.path.exists(state_file):
-          existing = open(state_file).read().strip()
-          if existing and argon2.verify(password, existing):
-              print('UNCHANGED:' + existing)
+      if state.exists():
+          old = state.read_text().strip()
+          try:
+              hasher.verify(old, password)
+              print('UNCHANGED:' + old)
               sys.exit(0)
-      new_hash = argon2.hash(password)
-      with open(state_file, 'w') as f:
-          f.write(new_hash)
-      print('CHANGED:' + new_hash)
+          except (exceptions.VerificationError, ValueError):
+              pass
+      new = hasher.hash(password)
+      state.write_text(new)
+      print('CHANGED:' + new)
       " "{{ olivetin_state_dir }}/{{ item.username }}.hash"
     stdin: "{{ item.password }}"
+    stdin_add_newline: false
   become: true
   register: olivetin_password_hash_results
+  changed_when: olivetin_password_hash_results.stdout.startswith('CHANGED:')
   loop: "{{ olivetin_users }}"
   loop_control:
     label: "{{ item.username }}"
-  when: olivetin_users | length > 0
   no_log: "{{ olivetin_no_log_passwords | bool }}"
-  changed_when: >-
-    olivetin_password_hash_results.stdout is defined
-    and olivetin_password_hash_results.stdout.startswith('CHANGED:')
 
 - name: Build OliveTin users list with hashed passwords
   ansible.builtin.set_fact:
@@ -68,7 +66,6 @@
       usergroup: "{{ item.0.usergroup | default('') }}"
       password_hash: "{{ item.1.stdout.split(':', 1)[1] }}"
   loop: "{{ olivetin_users | zip(olivetin_password_hash_results.results) | list }}"
-  when: olivetin_users | length > 0
-  no_log: "{{ olivetin_no_log_passwords | bool }}"
   loop_control:
     label: "{{ item.0.username }}"
+  no_log: "{{ olivetin_no_log_passwords | bool }}"

@@ -58,6 +58,11 @@
     owner: root
     group: root
     mode: "0755"
+    timeout: 30
+  register: proxmox_exporter_download
+  until: proxmox_exporter_download is succeeded
+  retries: 3
+  delay: 10
   notify: Restart pve-exporter
   tags: [proxmox_exporter]
 

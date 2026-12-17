@@ -22,8 +22,8 @@ ansible-galaxy collection install brcak_zmaj.almir_ansible
 
 | Role | Description |
 |------|-------------|
-| `mullvad_browser` | Is a privacy-focused web browser developed in collaboration between Mullvad VPN and the Tor Project |
-| `debloat` | Removes unnecessary packages and bloatware from Linux distributions |
+| `debloat` | Removes preinstalled apps from Debian and RHEL family systems, and stops if that would take unlisted packages along |
+| `motd` | Deploys a login banner (MOTD) |
 | `my_pc_setup` | Configures development workstations with packages, mountpoints, and appearance |
 | `pc_tuning` | System tuning and kernel optimization for desktops/workstations |
 | `cifs_utils` | Manages CIFS/SMB mount utilities for network file sharing |
@@ -41,27 +41,30 @@ ansible-galaxy collection install brcak_zmaj.almir_ansible
 
 | Role | Description |
 |------|-------------|
-| `docker_tuning` | Sysctl parameter optimization for Docker container hosts |
+| `docker_tuning` | Docker hosts: container log rotation, live restore and the kernel limits containers run into |
+| `proxmox_datacenter_manager` | Proxmox Datacenter Manager: repository, guest agent, time zone, remotes, users, access rules and subscription keys |
 | `proxmox` | Proxmox VE node or cluster: repositories, upgrades, packages, ISO images and templates, users, groups, roles, API tokens and permissions |
 | `proxmox_restore` | Restore Proxmox VE guests from backups or snapshots, under the same or a new ID; list backups; save and recreate guest configurations |
-| `virtualbox` | Installs and configures VirtualBox virtualization software |
+| `proxmox_snapshot` | Snapshot Proxmox VE VMs and containers with a description and memory; roll back, delete and list; checks every guest before changing any, for use around a change with `block`/`rescue` |
+| `virtualbox` | Installs the current VirtualBox and builds its kernel modules |
 
 ### Monitoring & Exporters
 
 | Role | Description |
 |------|-------------|
 | `netdata` | Deploys Netdata monitoring agent with alerting and notifications |
-| `nvidia_exporter` | NVIDIA GPU metrics exporter for Prometheus |
+| `nvidia_exporter` | NVIDIA GPU metrics for Prometheus with nvidia_gpu_exporter |
 | `proxmox_exporter` | Prometheus exporter for Proxmox VE, with its own read-only service account and API token |
-| `NUT` | Network UPS Tools for UPS monitoring and automated shutdown |
+| `nut` | Network UPS Tools for UPS monitoring and automated shutdown |
 
 ### Application Deployment
 
 | Role | Description |
 |------|-------------|
 | `google_earth` | Installs Google Earth on target systems |
-| `olivetin` | Web-based interface for running Linux shell commands |
-| `kiwix` | Kiwix offline content server with ZIM file management |
+| `olivetin` | OliveTin web interface with buttons for shell commands, with optional Semaphore templates as buttons |
+| `kiwix` | Kiwix offline reader or server (package, Flatpak or Docker) with scheduled ZIM downloads |
+| `mullvad_browser` | Installs Mullvad Browser, the privacy-focused browser from Mullvad VPN and the Tor Project |
 | `astral_uv` | Fast Python package manager written in Rust |
 
 ### Embedded & IoT

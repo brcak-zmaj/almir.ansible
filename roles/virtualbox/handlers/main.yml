@@ -1,0 +1,4 @@
+---
+- name: Ask for a reboot
+  ansible.builtin.debug:
+    msg: "Reboot before starting VMs: the KVM option takes effect at boot."

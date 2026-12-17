@@ -1,26 +1,51 @@
+---
+- name: Check that the host is supported
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['architecture'] == 'x86_64'
+      - >-
+        ansible_facts['distribution'] == 'Fedora'
+        or (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] is version('12', '>='))
+        or (ansible_facts['distribution'] == 'Ubuntu' and ansible_facts['distribution_version'] is version('22.04', '>='))
+        or (ansible_facts['os_family'] == 'RedHat' and ansible_facts['distribution_major_version'] is version('9', '>='))
+    fail_msg: >-
+      VirtualBox needs x86_64 and Debian 12+, Ubuntu 22.04+, RHEL family 9+ or
+      Fedora, not {{ ansible_facts['distribution'] }}
+      {{ ansible_facts['distribution_version'] }} on {{ ansible_facts['architecture'] }}.
+    quiet: true
+  tags: [virtualbox]
 
-- name: Software | virtualbox | install apt key (debian)
-  ansible.builtin.apt_key:
-    url: "{{ virtual_box_key_url }}"
-    state: present
-  when:
-    - virtualbox is defined
-    - virtualbox == true
+- name: Look up the newest VirtualBox release
+  ansible.builtin.uri:
+    url: "{{ virtualbox_url }}/LATEST-STABLE.TXT"
+    return_content: true
+  register: virtualbox_latest
+  when: not virtualbox_version
+  check_mode: false
+  tags: [virtualbox]
 
-- name: Software | virtualbox | install repository (debian)
-  ansible.builtin.apt_repository:
-    repo: "{{ virtual_box_repo }}"
-    state: present
-    filename: virtualbox
-  register: virtualbox_repo_debian
-  when:
-    - virtualbox is defined
-    - virtualbox == true
+- name: Choose the release series
+  ansible.builtin.set_fact:
+    virtualbox_series: >-
+      {{ virtualbox_version or (virtualbox_latest.content | regex_search('^[0-9]+[.][0-9]+')) }}
+  tags: [virtualbox]
 
-- name: Software | virtualbox | install package
-  ansible.builtin.package:
+- name: Install VirtualBox
+  ansible.builtin.include_tasks:
+    file: "{{ ansible_facts['os_family'] | lower }}.yml"
+    apply:
+      tags: [virtualbox]
+  tags: [virtualbox]
+
+- name: Build and load the kernel module
+  ansible.builtin.import_tasks: module.yml
+  tags: [virtualbox]
+
+- name: Add users to the vboxusers group
+  ansible.builtin.user:
     name: "{{ item }}"
-  when:
-    - virtualbox is defined
-    - virtualbox == true
-  loop: "{{ virtualbox_packages }}"
+    groups: vboxusers
+    append: true
+  become: true
+  loop: "{{ virtualbox_users }}"
+  tags: [virtualbox]

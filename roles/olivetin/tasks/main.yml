@@ -2,38 +2,23 @@
 
 - name: Include uninstall tasks
   ansible.builtin.include_tasks: uninstall.yml
-  when: olivetin_uninstall
+  when: olivetin_uninstall | bool
 
-- name: Include package installation
-  ansible.builtin.include_tasks: install_package.yml
-  when:
-    - not olivetin_uninstall
-    - olivetin_install_method == 'package'
+- name: Install and configure OliveTin
+  when: not (olivetin_uninstall | bool)
+  block:
+    - name: Include installation tasks
+      ansible.builtin.include_tasks: "install_{{ olivetin_install_method }}.yml"
 
-- name: Include Docker installation
-  ansible.builtin.include_tasks: install_docker.yml
-  when:
-    - not olivetin_uninstall
-    - olivetin_install_method == 'docker'
+    - name: Include user management
+      ansible.builtin.include_tasks: users.yml
 
-- name: Install Python password hashing dependencies
-  ansible.builtin.include_tasks: install_password_deps.yml
-  when: not olivetin_uninstall
+    - name: Include configuration setup
+      ansible.builtin.include_tasks: configure.yml
 
-- name: Include user management
-  ansible.builtin.include_tasks: users.yml
-  when: not olivetin_uninstall
+    - name: Start OliveTin
+      ansible.builtin.include_tasks: start_service.yml
 
-- name: Include configuration setup
-  ansible.builtin.include_tasks: configure.yml
-  when: not olivetin_uninstall
-
-- name: Start OliveTin service
-  ansible.builtin.include_tasks: start_service.yml
-  when: not olivetin_uninstall
-
-- name: Include optional Semaphore integration
-  ansible.builtin.include_tasks: semaphore_integration.yml
-  when:
-    - not olivetin_uninstall
-    - olivetin_semaphore_integration_enabled | bool
+    - name: Include optional Semaphore integration
+      ansible.builtin.include_tasks: semaphore_integration.yml
+      when: olivetin_semaphore_integration_enabled | bool

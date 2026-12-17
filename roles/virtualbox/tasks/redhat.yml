@@ -1,0 +1,105 @@
+---
+- name: Check what Oracle publishes for this release
+  ansible.builtin.uri:
+    url: >-
+      {{ virtualbox_url }}/rpm/{{ 'fedora' if ansible_facts['distribution'] == 'Fedora' else 'el' }}/{{
+      ansible_facts['distribution_major_version'] }}/x86_64/repodata/repomd.xml
+    method: HEAD
+    status_code: [200, 404]
+  register: virtualbox_oracle
+  check_mode: false
+
+- name: Read the installed packages
+  ansible.builtin.package_facts:
+
+# Fedora releases Oracle has not published for use RPM Fusion, and stay on it
+- name: Choose the package source
+  ansible.builtin.set_fact:
+    virtualbox_rpmfusion: >-
+      {{ ansible_facts['distribution'] == 'Fedora'
+         and ('VirtualBox' in ansible_facts['packages'] or virtualbox_oracle.status == 404) }}
+
+# dnf upgrade brings the matching devel package with each new kernel
+- name: Install the kernel headers
+  become: true
+  block:
+    - name: Install headers and build tools
+      ansible.builtin.dnf:
+        name:
+          - "{{ 'kernel-uek-devel' if 'uek' in ansible_facts['kernel'] else 'kernel-devel' }}-{{ ansible_facts['kernel'] }}"
+          - gcc
+          - make
+          - perl
+          - elfutils-libelf-devel
+  rescue:
+    - name: Explain the missing headers
+      ansible.builtin.fail:
+        msg: >-
+          Could not install headers for the running kernel
+          {{ ansible_facts['kernel'] }}. If a newer kernel is installed, reboot
+          into it and run again. Error: {{ ansible_failed_result.msg | default('') }}
+
+- name: Install from Oracle
+  when: not virtualbox_rpmfusion
+  become: true
+  block:
+    # EL 10 has liblzf, which VirtualBox needs, only in EPEL
+    - name: Enable EPEL on EL 10
+      when:
+        - ansible_facts['distribution'] != 'Fedora'
+        - ansible_facts['distribution_major_version'] is version('10', '>=')
+      block:
+        - name: Import the EPEL signing key
+          ansible.builtin.rpm_key:
+            key: "https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-{{ ansible_facts['distribution_major_version'] }}"
+
+        - name: Install the EPEL repository
+          ansible.builtin.dnf:
+            name: >-
+              https://dl.fedoraproject.org/pub/epel/epel-release-latest-{{
+              ansible_facts['distribution_major_version'] }}.noarch.rpm
+
+    - name: Import Oracle's signing key
+      ansible.builtin.rpm_key:
+        key: "{{ virtualbox_key }}"
+
+    - name: Add Oracle's repository
+      ansible.builtin.yum_repository:
+        name: virtualbox
+        description: VirtualBox
+        baseurl: >-
+          {{ virtualbox_url }}/rpm/{{ 'fedora' if ansible_facts['distribution'] == 'Fedora' else 'el' }}/$releasever/$basearch
+        gpgcheck: true
+        repo_gpgcheck: true
+        gpgkey: "{{ virtualbox_key }}"
+
+    - name: Install the VirtualBox package
+      ansible.builtin.dnf:
+        name: "VirtualBox-{{ virtualbox_series }}"
+        state: latest  # noqa: package-latest
+        allowerasing: true
+
+- name: Install from RPM Fusion
+  when: virtualbox_rpmfusion
+  become: true
+  block:
+    - name: Install Fedora's collection of signing keys
+      ansible.builtin.dnf:
+        name: distribution-gpg-keys
+
+    - name: Import the RPM Fusion signing key
+      ansible.builtin.rpm_key:
+        key: /usr/share/distribution-gpg-keys/rpmfusion/RPM-GPG-KEY-rpmfusion-free-fedora-2020
+
+    - name: Enable RPM Fusion free
+      ansible.builtin.dnf:
+        name: >-
+          https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-{{
+          ansible_facts['distribution_major_version'] }}.noarch.rpm
+
+    - name: Install the VirtualBox packages
+      ansible.builtin.dnf:
+        name:
+          - VirtualBox
+          - akmod-VirtualBox
+        state: latest  # noqa: package-latest

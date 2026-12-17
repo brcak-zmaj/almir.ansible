@@ -1,8 +1,30 @@
 ---
 galaxy_info:
   author: Almir Zohorovic
-  description: Setup nvidia exporter agent for GPU metrics.
+  description: NVIDIA GPU metrics for Prometheus with nvidia_gpu_exporter.
   license: GPL-3.0-or-later
-  min_ansible_version: "2.9"
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+    - name: EL
+      versions:
+        - "9"
+    - name: Fedora
+      versions:
+        - all
+
+  galaxy_tags:
+    - nvidia
+    - gpu
+    - monitoring
+    - prometheus
+    - metrics
 
 dependencies: []

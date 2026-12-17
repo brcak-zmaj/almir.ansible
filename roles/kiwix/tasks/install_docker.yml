@@ -1,62 +1,57 @@
 ---
 # Install Kiwix via Docker
 
-- name: Check if Docker is installed
-  ansible.builtin.command: which docker
-  register: docker_check
-  changed_when: false
-  failed_when: false
+- name: Install Docker if it is missing
+  ansible.builtin.include_tasks: docker_prerequisites.yml
 
-- name: Warn if Docker is not installed
+- name: Find ZIM files to serve
+  ansible.builtin.find:
+    paths: "{{ kiwix_install_path }}/zim_files"
+    patterns: "*.zim"
+  register: kiwix_zim_files
+
+# kiwix-serve exits immediately without at least one ZIM file
+- name: Explain why no container is started yet
   ansible.builtin.debug:
-    msg: "Docker is not installed. Please install Docker first."
-  when: docker_check.rc != 0
+    msg: >-
+      No .zim files in {{ kiwix_install_path }}/zim_files yet. Download some
+      with kiwix_zim_sync.sh, then run this role again to start the server.
+  when: kiwix_zim_files.matched == 0
 
-- name: Fail if Docker is not available
-  ansible.builtin.fail:
-    msg: "Docker is required for Docker installation method. Please install Docker first."
-  when: docker_check.rc != 0
+- name: Start the Kiwix server
+  when: kiwix_zim_files.matched > 0
+  block:
+    - name: Create Docker network
+      community.docker.docker_network:
+        name: "{{ kiwix_docker_network_name }}"
+        state: present
+      when: kiwix_docker_network_create | bool
 
-- name: Create Docker network
-  community.docker.docker_network:
-    name: "{{ kiwix_docker_network_name }}"
-    state: present
-  when:
-    - docker_check.rc == 0
-    - kiwix_docker_network_create
+    - name: Create Kiwix Docker container
+      community.docker.docker_container:
+        name: "{{ kiwix_docker_container_name }}"
+        image: "{{ kiwix_docker_image }}:{{ kiwix_docker_version }}"
+        pull: always
+        state: started
+        restart_policy: "{{ kiwix_docker_restart_policy }}"
+        memory: "{{ kiwix_docker_memory }}"
+        cpus: "{{ kiwix_docker_cpus }}"
+        ports:
+          - "{{ kiwix_docker_port }}:8080"
+        command: ["*.zim"]
+        volumes:
+          - "{{ kiwix_install_path }}/zim_files:/data:{{ mount_options | join(',') }}"
+        networks:
+          - name: "{{ kiwix_docker_network_name }}"
+        labels:
+          # Recreates the container when the set of ZIM files changes
+          kiwix.zim_files: "{{ kiwix_zim_files.files | map(attribute='path') | sort | join(',') | hash('sha1') }}"
+      vars:
+        # "z" relabels the directory so SELinux lets the container read it
+        mount_options: >-
+          {{ ['ro' if kiwix_docker_readonly | bool else 'rw']
+             + (['z'] if ansible_facts['selinux']['status'] == 'enabled' else []) }}
 
-- name: Check if Docker container exists
-  community.docker.docker_container_info:
-    name: "{{ kiwix_docker_container_name }}"
-  register: docker_container_info
-  when: docker_check.rc == 0
-
-- name: Create Kiwix Docker container
-  community.docker.docker_container:
-    name: "{{ kiwix_docker_container_name }}"
-    image: "{{ kiwix_docker_image }}:{{ kiwix_docker_version }}"
-    state: started
-    restart_policy: "{{ kiwix_docker_restart_policy }}"
-    memory: "{{ kiwix_docker_memory }}"
-    cpus: "{{ kiwix_docker_cpus }}"
-    ports:
-      - "{{ kiwix_docker_port }}:8080"
-    env:
-      PUID: "{{ kiwix_docker_puid }}"
-      PGID: "{{ kiwix_docker_pgid }}"
-      TZ: "{{ kiwix_docker_tz }}"
-    networks:
-      - name: "{{ kiwix_docker_network_name }}"
-    volumes:
-      - "{{ kiwix_install_path }}:/data:{{ 'ro' if kiwix_docker_readonly | default(true) else '' }}"
-  when: docker_check.rc == 0
-
-- name: Display Docker container information
-  ansible.builtin.debug:
-    msg:
-      - "Kiwix Docker container created: {{ kiwix_docker_container_name }}"
-      - "Image: {{ kiwix_docker_image }}:{{ kiwix_docker_version }}"
-      - "Port: {{ kiwix_docker_port }}"
-      - "ZIM files path: {{ kiwix_install_path }}"
-  when: docker_check.rc == 0
-
+    - name: Display the server address
+      ansible.builtin.debug:
+        msg: "Serving {{ kiwix_zim_files.matched }} ZIM file(s) on port {{ kiwix_docker_port }}"

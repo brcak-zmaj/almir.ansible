@@ -1,0 +1,26 @@
+---
+- name: Read the time zone
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/nodes/localhost/time"
+  register: proxmox_datacenter_manager_time
+  check_mode: false
+
+- name: Set the time zone
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/nodes/localhost/time"
+    method: PUT
+    body_format: json
+    body:
+      timezone: "{{ proxmox_datacenter_manager_timezone }}"
+  changed_when: true
+  when: proxmox_datacenter_manager_time.json.data.timezone != proxmox_datacenter_manager_timezone
+
+# A uri call is skipped in check mode, so say what it would have done.
+- name: Report the time zone change
+  ansible.builtin.debug:
+    msg: "Would set the time zone to {{ proxmox_datacenter_manager_timezone }}"
+  changed_when: true
+  no_log: false
+  when:
+    - ansible_check_mode
+    - proxmox_datacenter_manager_time.json.data.timezone != proxmox_datacenter_manager_timezone

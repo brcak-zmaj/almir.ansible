@@ -1,31 +1,37 @@
 ---
+- name: Check that the host is supported
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['architecture'] in nvidia_exporter_arch_map
+      - ansible_facts['service_mgr'] == 'systemd'
+      - >-
+        ansible_facts['distribution'] == 'Fedora'
+        or (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] is version('12', '>='))
+        or (ansible_facts['distribution'] == 'Ubuntu' and ansible_facts['distribution_version'] is version('22.04', '>='))
+        or (ansible_facts['os_family'] == 'RedHat' and ansible_facts['distribution_major_version'] is version('9', '>='))
+    fail_msg: >-
+      The exporter packages need glibc 2.34 or newer: Debian 12+, Ubuntu 22.04+,
+      RHEL family 9+ or Fedora, on x86_64 or aarch64.
+    quiet: true
+  tags: [nvidia_exporter]
 
-- name: Ensure nvidia_gpu_exporter group exists
-  ansible.builtin.group:
-    name: "{{ nvidia_gpu_exporter_group }}"
-    state: present
+- name: Check that the NVIDIA driver works
+  ansible.builtin.command: nvidia-smi -L
+  register: nvidia_exporter_gpus
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [nvidia_exporter]
 
-- name: Ensure nvidia_gpu_exporter user exists
-  ansible.builtin.user:
-    name: "{{ nvidia_gpu_exporter_user }}"
-    group: "{{ nvidia_gpu_exporter_group }}"
-    system: true
-    create_home: false
-    shell: /usr/sbin/nologin
+- name: Stop without a working driver
+  ansible.builtin.assert:
+    that: nvidia_exporter_gpus.rc == 0
+    fail_msg: >-
+      nvidia-smi does not work on this host. Install the NVIDIA driver first
+      (this role does not install it).
+    quiet: true
+  tags: [nvidia_exporter]
 
-- name: Download Nvidia GPU Exporter .deb package using wget
-  ansible.builtin.shell:
-    cmd: |
-      wget -q "{{ gpu_exporter_url }}" -O /tmp/nvidia-gpu-exporter.deb
-  become: yes  # Ensure root privileges for system-level operations
-
-- name: Install Nvidia GPU Exporter .deb package
-  ansible.builtin.command:
-    cmd: dpkg -i /tmp/nvidia-gpu-exporter.deb
-  become: yes  # Ensure root privileges for installing packages
-
-- name: Enable Nvidia GPU Exporter service
-  ansible.builtin.systemd:
-    name: "{{ nvidia_exporter_service_name }}"
-    enabled: yes
-    state: started
+- name: Install and start the exporter
+  ansible.builtin.import_tasks: install.yml
+  tags: [nvidia_exporter]

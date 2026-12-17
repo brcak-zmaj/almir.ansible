@@ -1,0 +1,77 @@
+---
+- name: Check the repository setting
+  ansible.builtin.assert:
+    that: proxmox_datacenter_manager_repository in ['enterprise', 'no-subscription', 'test']
+    fail_msg: "proxmox_datacenter_manager_repository must be enterprise, no-subscription or test."
+    quiet: true
+  tags: [proxmox_datacenter_manager]
+
+- name: Set up the repositories
+  ansible.builtin.import_tasks: repositories.yml
+  tags: [proxmox_datacenter_manager, proxmox_datacenter_manager_repositories]
+
+- name: Install the guest agent
+  ansible.builtin.import_tasks: guest_agent.yml
+  when: proxmox_datacenter_manager_guest_agent | bool
+  tags: [proxmox_datacenter_manager, proxmox_datacenter_manager_guest_agent]
+
+- name: Check the API token
+  ansible.builtin.assert:
+    that: proxmox_datacenter_manager_api_token is match('^[^@!:]+@[^@!:]+![^@!:]+:.+$')
+    fail_msg: >-
+      This role needs an API token to manage the Datacenter Manager.
+      Set proxmox_datacenter_manager_api_token to user@realm!tokenname:secret
+      (see the README, "API token").
+    quiet: true
+  when: proxmox_datacenter_manager_api_used | bool
+  tags: [proxmox_datacenter_manager]
+
+- name: Manage the Datacenter Manager through its API
+  when: proxmox_datacenter_manager_api_used | bool
+  tags: [proxmox_datacenter_manager]
+  no_log: "{{ proxmox_datacenter_manager_no_log }}"
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "PDMAPIToken={{ proxmox_datacenter_manager_api_token }}"
+      # The call goes to this host's own, self-signed certificate.
+      validate_certs: false
+      return_content: true
+      timeout: 120
+  block:
+    - name: Ask the Datacenter Manager to accept the token
+      ansible.builtin.uri:
+        url: "{{ proxmox_datacenter_manager_api }}/access/permissions"
+        status_code: [200, 401]
+      register: proxmox_datacenter_manager_token_check
+      check_mode: false
+      changed_when: false
+
+    - name: Check that the token was accepted
+      ansible.builtin.assert:
+        that: proxmox_datacenter_manager_token_check.status == 200
+        fail_msg: >-
+          The Datacenter Manager rejected the API token: check its id and secret, that it
+          has not expired and that its user is enabled (see the README, "API token").
+        quiet: true
+      no_log: false
+
+    - name: Set the time zone
+      ansible.builtin.import_tasks: time_zone.yml
+      when: proxmox_datacenter_manager_timezone | length > 0
+      tags: [proxmox_datacenter_manager_time_zone]
+
+    - name: Connect the remotes
+      ansible.builtin.import_tasks: remotes.yml
+      when: proxmox_datacenter_manager_remotes | length > 0 or proxmox_datacenter_manager_remotes_prune | bool
+      tags: [proxmox_datacenter_manager_remotes]
+
+    - name: Set up users and access rules
+      ansible.builtin.import_tasks: access.yml
+      when: proxmox_datacenter_manager_users | length > 0 or proxmox_datacenter_manager_acls | length > 0
+      tags: [proxmox_datacenter_manager_access]
+
+    - name: Add the subscription keys
+      ansible.builtin.import_tasks: subscription.yml
+      when: proxmox_datacenter_manager_subscription_keys | length > 0
+      tags: [proxmox_datacenter_manager_subscription]

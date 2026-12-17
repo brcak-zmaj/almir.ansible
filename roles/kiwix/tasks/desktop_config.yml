@@ -1,0 +1,33 @@
+---
+# The settings directory differs per install method, see vars/main.yml
+
+- name: Check for the file an earlier version of this role created
+  ansible.builtin.stat:
+    path: "{{ kiwix_config_dir }}"
+  register: kiwix_config_path
+
+- name: Remove it so the config directory can be created
+  ansible.builtin.file:
+    path: "{{ kiwix_config_dir }}"
+    state: absent
+  when: kiwix_config_path.stat.isreg | default(false)
+
+- name: Ensure the kiwix-desktop config directory exists
+  ansible.builtin.file:
+    path: "{{ kiwix_config_dir }}"
+    state: directory
+    mode: '0755'
+    owner: "{{ kiwix_user }}"
+    group: "{{ kiwix_user }}"
+
+# Sets one key so the user's other settings are kept
+- name: Point kiwix-desktop at the ZIM directory
+  community.general.ini_file:
+    path: "{{ kiwix_config_dir }}/Kiwix-desktop.conf"
+    section: download
+    option: dir
+    value: "{{ kiwix_install_path }}/zim_files"
+    no_extra_spaces: true
+    mode: '0644'
+    owner: "{{ kiwix_user }}"
+    group: "{{ kiwix_user }}"

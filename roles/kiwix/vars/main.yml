@@ -1,0 +1,14 @@
+---
+# kiwix-desktop keeps its settings in a different place per install method
+kiwix_desktop_config_dirs:
+  package: "{{ kiwix_home }}/.config/kiwix-desktop"
+  flatpak: "{{ kiwix_home }}/.var/app/{{ kiwix_flatpak_app_id }}/config/kiwix-desktop"
+
+# What the helper scripts need (RHEL has no aria2 without EPEL, so it uses wget)
+kiwix_script_packages: >-
+  {{ ['curl', 'aria2'] if ansible_facts['os_family'] in ['Debian', 'Archlinux']
+     else ['aria2'] if ansible_facts['distribution'] == 'Fedora'
+     else ['wget'] }}
+# util-linux has runuser, which minimal RedHat images lack
+kiwix_cron_packages: "{{ ['cron'] if ansible_facts['os_family'] == 'Debian' else ['cronie', 'util-linux'] }}"
+kiwix_cron_service: "{{ {'Debian': 'cron', 'RedHat': 'crond', 'Archlinux': 'cronie'}[ansible_facts['os_family']] }}"

@@ -1,7 +1,6 @@
 ---
 
-- name: Install Kiwix package
-  ansible.builtin.package:
+- name: Install or upgrade the Kiwix package
+  ansible.builtin.package:  # noqa: package-latest
     name: "{{ kiwix_package_name }}"
-    state: present
-    update_cache: yes
+    state: latest

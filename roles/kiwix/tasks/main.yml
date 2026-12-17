@@ -1,42 +1,45 @@
 ---
 # Main orchestration for Kiwix role
 
-- name: Include uninstall task
+- name: Include uninstall tasks
   ansible.builtin.include_tasks: uninstall.yml
   when: kiwix_uninstall | bool
 
 - name: Install and configure Kiwix
+  when: not (kiwix_uninstall | bool)
   block:
-    - name: Ensure kiwix install directory exists
+    - name: Ensure the install and ZIM directories exist
       ansible.builtin.file:
-        path: "{{ kiwix_install_path }}"
+        path: "{{ item }}"
         state: directory
         mode: '0755'
         owner: "{{ kiwix_user }}"
         group: "{{ kiwix_user }}"
+      loop:
+        - "{{ kiwix_install_path }}"
+        - "{{ kiwix_install_path }}/zim_files"
 
-    - name: Ensure zim_files directory exists
-      ansible.builtin.file:
-        path: "{{ kiwix_install_path }}/zim_files"
-        state: directory
-        mode: '0755'
-        owner: "{{ kiwix_user }}"
-        group: "{{ kiwix_user }}"
-
-    - name: Copy pre-downloaded ZIM files from custom source
+    - name: Copy already-downloaded ZIM files
       ansible.builtin.copy:
-        src: "{{ kiwix_zim_source_custom }}"
+        src: "{{ kiwix_zim_source_custom | regex_replace('/*$', '/') }}"
         dest: "{{ kiwix_install_path }}/zim_files/"
+        remote_src: true
         owner: "{{ kiwix_user }}"
         group: "{{ kiwix_user }}"
         mode: '0644'
-        recurse: yes
-      when: kiwix_zim_source_stat is defined
+        directory_mode: '0755'
+      when: kiwix_zim_source_custom | default("", true) | length > 0
 
-    - name: Copy Kiwix scripts to install path
+    - name: Install script dependencies
+      ansible.builtin.package:
+        name: "{{ kiwix_script_packages }}"
+        state: present
+        update_cache: true
+
+    - name: Copy Kiwix scripts to the install path
       ansible.builtin.copy:
         src: "{{ item }}"
-        dest: "{{ kiwix_install_path }}/{{ item | basename }}"
+        dest: "{{ kiwix_install_path }}/{{ item }}"
         mode: '0755'
         owner: "{{ kiwix_user }}"
         group: "{{ kiwix_user }}"
@@ -44,58 +47,34 @@
         - kiwix_zim_sync.sh
         - kiwix_zim_fetcher.sh
 
-    - name: Copy user-provided ZIM URLs file to target
+    - name: Copy the ZIM URL list to the target
       ansible.builtin.copy:
         src: "{{ kiwix_local_urls_file }}"
         dest: "{{ kiwix_install_path }}/zim_files/zim_urls.txt"
         mode: '0644'
         owner: "{{ kiwix_user }}"
         group: "{{ kiwix_user }}"
-      when: kiwix_local_urls_file is not none
+      when: kiwix_local_urls_file | default("", true) | length > 0
 
-    - name: Include package installation
-      ansible.builtin.include_tasks: install_package.yml
-      when: kiwix_install_method == 'package'
+    - name: Install Kiwix
+      ansible.builtin.include_tasks: "install_{{ kiwix_install_method }}.yml"
 
-    - name: Include Docker installation
-      ansible.builtin.include_tasks: install_docker.yml
-      when: kiwix_install_method == 'docker'
-
-    - name: Include Flatpak installation
-      ansible.builtin.include_tasks: install_flatpak.yml
-      when: kiwix_install_method == 'flatpak'
-
-    - name: Include cron setup task
+    - name: Set up the ZIM sync cron job
       ansible.builtin.include_tasks: setup_cron.yml
       when: kiwix_enable_cron | bool
 
-    - name: Deploy kiwix-desktop config
-      ansible.builtin.template:
-        src: kiwix-desktop.conf.j2
-        dest: "{{ kiwix_home }}/.config/kiwix-desktop"
-        mode: '0644'
-        owner: "{{ kiwix_user }}"
-        group: "{{ kiwix_user }}"
+    - name: Configure kiwix-desktop
+      ansible.builtin.include_tasks: desktop_config.yml
+      vars:
+        kiwix_config_dir: "{{ kiwix_desktop_config_dirs[kiwix_install_method] }}"
       when:
         - kiwix_deploy_config | bool
-        - kiwix_install_method == 'package'
+        - kiwix_install_method in kiwix_desktop_config_dirs
 
-    - name: Display Kiwix setup information
+    - name: Display next steps
       ansible.builtin.debug:
         msg:
-          - "✓ Kiwix has been installed via {{ kiwix_install_method }}"
-          - ""
-          - "Scripts are available at: {{ kiwix_install_path }}/"
-          - "  - kiwix_zim_fetcher.sh: Generate initial ZIM URLs list from Kiwix mirror"
-          - "  - kiwix_zim_sync.sh: Update ZIM files and keep them current"
-          - ""
-          - "ZIM files directory: {{ kiwix_install_path }}/zim_files"
-          - ""
-          - "Getting started:"
-          - "  1. Run fetcher first: cd {{ kiwix_install_path }} && ./kiwix_zim_fetcher.sh"
-          - "  2. Use sync to download/update: cd {{ kiwix_install_path }} && ./kiwix_zim_sync.sh sync"
-          - "  3. Or enable cron (kiwix_enable_cron: true) for automated updates"
-          - ""
-          - "See scripts for full options and usage: {{ kiwix_install_path }}/kiwix_zim_sync.sh -h"
-
-  when: not (kiwix_uninstall | bool)
+          - "Kiwix installed via {{ kiwix_install_method }}"
+          - "1. Choose ZIM files: {{ kiwix_install_path }}/kiwix_zim_fetcher.sh"
+          - "2. Download them:    {{ kiwix_install_path }}/kiwix_zim_sync.sh sync"
+          - "All options:         {{ kiwix_install_path }}/kiwix_zim_sync.sh -h"

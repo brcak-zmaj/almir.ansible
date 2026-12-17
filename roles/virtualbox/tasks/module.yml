@@ -1,0 +1,72 @@
+---
+# Newer kernels, and RHEL's older ones, can let KVM claim VT-x at boot, leaving
+# VirtualBox without it. From 6.16, VirtualBox 7.2 shares it with KVM.
+- name: Look for the KVM boot option
+  ansible.builtin.command: modinfo -p kvm
+  register: virtualbox_kvm
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Check whether KVM would block VirtualBox
+  ansible.builtin.set_fact:
+    virtualbox_kvm_blocks: >-
+      {{ 'enable_virt_at_load' in virtualbox_kvm.stdout
+         and (kernel is version('6.16', '<') or virtualbox_series is version('7.2', '<')) }}
+  vars:
+    kernel: "{{ ansible_facts['kernel'] | regex_search('^[0-9]+[.][0-9]+') }}"
+
+- name: Keep KVM from claiming VT-x at boot
+  ansible.builtin.copy:
+    content: "options kvm enable_virt_at_load=0\n"
+    dest: /etc/modprobe.d/virtualbox-kvm.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: virtualbox_kvm_blocks
+  notify: Ask for a reboot
+
+- name: Remove the KVM option where it is no longer needed
+  ansible.builtin.file:
+    path: /etc/modprobe.d/virtualbox-kvm.conf
+    state: absent
+  become: true
+  when: not virtualbox_kvm_blocks
+
+- name: Build and load vboxdrv
+  become: true
+  when: not ansible_check_mode
+  block:
+    - name: Look for the module
+      ansible.builtin.command: modinfo -n vboxdrv
+      register: virtualbox_module
+      changed_when: false
+      failed_when: false
+
+    - name: Build the module
+      ansible.builtin.command: >-
+        {{ '/usr/sbin/akmods --kernels ' ~ ansible_facts['kernel']
+           if virtualbox_rpmfusion | default(false) else '/sbin/vboxconfig' }}
+      changed_when: true
+      when: virtualbox_module.rc != 0
+
+    - name: Load the modules
+      community.general.modprobe:
+        name: "{{ item }}"
+      loop: [vboxdrv, vboxnetflt, vboxnetadp]
+  rescue:
+    - name: Check for Secure Boot
+      ansible.builtin.command: od -An -j4 -N1 -tu1 {{ virtualbox_secure_boot_var }}
+      register: virtualbox_secure_boot
+      changed_when: false
+      failed_when: false
+
+    - name: Explain why the module did not load
+      ansible.builtin.fail:
+        msg:
+          - VirtualBox is installed, but the vboxdrv module did not load.
+          - >-
+            {{ 'Secure Boot is on: enroll a signing key (MOK) and run again, or turn Secure Boot off.'
+               if virtualbox_secure_boot.stdout | trim == '1' else 'Secure Boot is not the cause.' }}
+          - "Build log: {{ '/var/cache/akmods' if virtualbox_rpmfusion | default(false) else '/var/log/vbox-setup.log' }}"

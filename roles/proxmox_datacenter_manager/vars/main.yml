@@ -1,0 +1,14 @@
+---
+proxmox_datacenter_manager_repositories:
+  - {name: enterprise, uris: "{{ proxmox_datacenter_manager_repo_enterprise_mirror }}"}
+  - {name: no-subscription, uris: "{{ proxmox_datacenter_manager_repo_mirror }}"}
+  - {name: test, uris: "{{ proxmox_datacenter_manager_repo_mirror }}"}
+
+proxmox_datacenter_manager_api: "{{ proxmox_datacenter_manager_api_url }}/api2/json"
+proxmox_datacenter_manager_api_used: >-
+  {{ proxmox_datacenter_manager_timezone | length > 0
+     or proxmox_datacenter_manager_remotes | length > 0
+     or proxmox_datacenter_manager_remotes_prune | bool
+     or proxmox_datacenter_manager_users | length > 0
+     or proxmox_datacenter_manager_acls | length > 0
+     or proxmox_datacenter_manager_subscription_keys | length > 0 }}

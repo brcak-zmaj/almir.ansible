@@ -1,240 +1,105 @@
 <img src="https://kiwix.org/wp-content/uploads/2023/08/Kiwix-horizontal-logo-1.svg" width="250" height="156" alt="Playbook Logo" />
 
-# Ansible Role - Kiwix ZIM File Management & Server
+# Ansible Role - Kiwix
 
-A comprehensive Ansible role for managing Kiwix ZIM file downloads and deploying Kiwix server with multiple installation methods (package manager, Docker, or Flatpak).
+Installs Kiwix (offline Wikipedia and friends) and two scripts that find, download and update ZIM files.
 
-## Features
+## Install methods
 
-This role deploys Kiwix server (package, Docker, or Flatpak) and places helper scripts and configuration where the user can manage ZIM files locally.
+| `kiwix_install_method` | What you get | Default on |
+|---|---|---|
+| `package` | The distribution's `kiwix-desktop` app | Fedora, Debian, Ubuntu, Arch |
+| `flatpak` | `kiwix-desktop` from Flathub | RHEL, Rocky, Alma (no package exists) |
+| `docker` | `kiwix-serve`, a web server for your ZIM files | - |
 
-- Script deployment: copies `kiwix_zim_fetcher.sh` and `kiwix_zim_sync.sh` into the configured `kiwix_install_path` (defaults to `{{ kiwix_home }}/kiwix`).
-- Desktop configuration: optionally deploys a `kiwix-desktop` config that points the desktop app at the `zim_files` directory.
-- Installation methods: install via package manager, Docker, or Flatpak (controlled by `kiwix_install_method`).
-- Optional cron: install a cron job to run `kiwix_zim_sync.sh` automatically (controlled by `kiwix_enable_cron`).
+Re-running the role upgrades to the newest version the chosen source offers; Flathub can trail upstream releases. Debian 12 and Ubuntu 24.04 ship Kiwix 2.3, which does not list the files in the ZIM directory by itself; open them from the app, or use `flatpak`.
 
-Important: The role no longer performs ZIM downloads. ZIM file discovery and downloading are handled by the included scripts (`kiwix_zim_fetcher.sh`, `kiwix_zim_sync.sh`). The role will copy any user-provided `zim_urls.txt` into the target `zim_files/` directory if you set `kiwix_local_urls_file`.
+The role installs what each method needs (Flatpak, or Docker from the distribution). RHEL and its clones do not package Docker, so [install Docker CE](https://docs.docker.com/engine/install/) there first.
 
 ## Requirements
 
-### Ansible Version Compatibility
+- Ansible 2.16 or newer, with `community.general` 11+ and `community.docker` (installed with this collection)
+- `become: true`
+- The user in `kiwix_user` must already exist on the target
 
-This role is tested and supported with:
-- **Ansible**: `>= 2.9`
-- **Python**: `>= 3.6` (on target system)
+Tested on Fedora 45, Debian 12 and 13, Ubuntu 24.04 and 26.04, Rocky Linux 9 and 10, and Arch Linux.
 
-### Target System Requirements
-
-- **OS**: Linux (Debian, Ubuntu, RedHat, CentOS, Fedora, Arch Linux)
-- **Access**: SSH access with sudo/root privileges
-- **Python**: Python 3 installed on target system
-
-### Dependencies
-
-- **For Docker**: Docker or a Docker role (recommended)
-- **For Flatpak**: Flatpak must be installed if using Flatpak
-
-## Standalone Scripts
-
-### kiwix_zim_fetcher.sh
-
-Generates a list of ZIM file URLs from https://download.kiwix.org/zim/
-
-**Location**: `files/kiwix_zim_fetcher.sh`
-
-**Usage:**
-```bash
-cd /path/to/kiwix/files
-./kiwix_zim_fetcher.sh
-```
-
-**Features:**
-- Interactive menu for configuration
-- Language filtering (any language code)
-- Scope selection (folder-by-folder, everything, language-only, custom)
-- File type filtering (all, nopic, maxi, latest)
-- Date and size filtering
-- Generates URL list file (default: `files/zim_files/zim_urls.txt`)
-
-### Downloading ZIM files
-
-This role does not perform ZIM downloads. Use the included helper scripts (`kiwix_zim_fetcher.sh`, `kiwix_zim_sync.sh`) or your preferred download tooling to fetch ZIM files.
-
-- To generate a URL list: run `kiwix_zim_fetcher.sh` (interactive) in the `files/` directory.
-- To sync/download using the script on a host: run `kiwix_zim_sync.sh` with the generated `zim_urls.txt` and a target directory (for example on a NAS or the target host).
-- If you have a prepared `zim_urls.txt` on the Ansible controller, set `kiwix_local_urls_file` to have the role copy it into `{{ kiwix_install_path }}/zim_files/zim_urls.txt` on the target.
-
-## Example Playbooks
-
-### Basic Package Installation
+## Quick start
 
 ```yaml
----
 - name: Install Kiwix
-  hosts: kiwix_server
+  hosts: kiwix
   become: true
   roles:
     - role: brcak_zmaj.almir_ansible.kiwix
-  vars:
-    kiwix_install_method: package
-    kiwix_install_path: /opt/kiwix
-    kiwix_local_urls_file: /path/on/controller/zim_urls.txt
+      vars:
+        kiwix_user: alice
 ```
 
-### Docker Installation
+## Getting ZIM files
 
-```yaml
----
-- name: Install Kiwix via Docker
-  hosts: kiwix_server
-  become: true
-  roles:
-    - role: geerlingguy.docker  # Install Docker first
-    - role: brcak_zmaj.almir_ansible.kiwix
-  vars:
-    kiwix_install_method: docker
-    kiwix_docker_port: 8080
-    kiwix_docker_memory: "4g"
-    kiwix_docker_cpus: 4
-    kiwix_install_path: /opt/kiwix
-    kiwix_local_urls_file: /path/on/controller/zim_urls.txt
-```
-
-### Sync Pre-downloaded Files
-
-```yaml
----
-- name: Sync ZIM files and install Kiwix
-  hosts: kiwix_server
-  become: true
-  roles:
-    - role: brcak_zmaj.almir_ansible.kiwix
-  vars:
-    kiwix_install_method: package
-    kiwix_install_path: /opt/kiwix
-    kiwix_zim_source_custom: /mnt/nas/kiwix/files
-```
-
-### Custom Configuration
-
-```yaml
----
-- name: Custom Kiwix setup
-  hosts: kiwix_server
-  become: true
-  roles:
-    - role: brcak_zmaj.almir_ansible.kiwix
-  vars:
-    kiwix_install_method: docker
-    kiwix_install_path: /mnt/storage/kiwix
-    kiwix_docker_port: 9090
-    kiwix_docker_memory: "8g"
-    kiwix_docker_cpus: 4
-    kiwix_enable_cron: true
-    kiwix_cron_schedule: "0 2 * * *"
-```
-
-## Workflow
-
-### Step 1: Generate URL List
+The role does not download ZIM files. Run the scripts on the target (by default in `/home/<kiwix_user>/kiwix`):
 
 ```bash
-cd /path/to/kiwix/files
-./kiwix_zim_fetcher.sh
+./kiwix_zim_fetcher.sh      # interactive: pick language, category and type
+./kiwix_zim_sync.sh sync    # download, and replace older versions
+./kiwix_zim_sync.sh verify  # check that downloads are complete
+./kiwix_zim_sync.sh -h      # all commands and options
 ```
 
-Follow the interactive prompts to:
-1. Select language (e.g., `en`, `de`, `fr`, or `all`)
-2. Choose scope (folder-by-folder, everything, language-only, custom)
-3. Set filters (date, size, type)
-4. Specify output locations
-5. Choose to generate list only or generate and download
+An old file is deleted only after its replacement has downloaded completely. Files that no longer exist on the Kiwix server are never deleted.
 
-### Step 2: Download Files
+### Using files you already have
 
-Use the `kiwix_zim_sync.sh` script on your target host or NAS:
+- `kiwix_local_urls_file`: a `zim_urls.txt` on the Ansible controller, copied to the target.
+- `kiwix_zim_source_custom`: a directory on the target whose ZIM files are copied into the ZIM directory.
 
-```bash
-# On the host where you want to download ZIM files:
-cd /path/to/zim_files_directory
-/path/to/kiwix_zim_sync.sh sync -a \
-  -p /path/to/zim_files \
-  -u /path/to/zim_urls.txt
-```
+## Docker
 
-Or enable automated syncing via cron (set `kiwix_enable_cron: true` in playbook vars).
-
-### Step 3: Install Kiwix Server
-
-Run the Ansible playbook with your chosen installation method.
-
-## Advanced Configuration
-
-### Cron-based Automated Syncing
-
-Enable automatic ZIM file updates via cron:
+The server needs at least one ZIM file. On a fresh install the role stops short of starting it: download a file, then run the role again. Run it again after adding files, too, and the container is recreated to include them.
 
 ```yaml
-kiwix_enable_cron: true
-kiwix_cron_schedule: "0 3 * * 0"  # Weekly Sunday at 3 AM
-kiwix_cron_cmd: >
-  {{ kiwix_install_path }}/kiwix_zim_sync.sh sync -a
-  -p {{ kiwix_install_path }}/zim_files
-  -u {{ kiwix_install_path }}/zim_files/zim_urls.txt
-  >> /var/log/kiwix.log 2>&1
+- name: Serve ZIM files with Docker
+  hosts: kiwix
+  become: true
+  roles:
+    - role: brcak_zmaj.almir_ansible.kiwix
+      vars:
+        kiwix_install_method: docker
+        kiwix_docker_port: 9090
+        kiwix_enable_cron: true
 ```
 
-### Desktop Configuration
+The server has no login. Anyone who can reach the port can read your files.
 
-Enable automatic kiwix-desktop configuration (package installations only):
+## Scheduled updates
 
-```yaml
-kiwix_deploy_config: true  # Deploys config pointing to zim_files directory
-```
+`kiwix_enable_cron: true` adds a job to root's crontab that runs `kiwix_zim_sync.sh sync -a` as `kiwix_user` (Sundays at 03:00) and logs to `/var/log/kiwix.log`. With Docker it restarts the container afterwards.
 
-## Troubleshooting
+## Variables
 
-### Docker Network Issues
+| Variable | Default | Purpose |
+|---|---|---|
+| `kiwix_user` | `almir` | Owner of the files and desktop settings |
+| `kiwix_home` | `/home/<kiwix_user>` | That user's home directory |
+| `kiwix_install_path` | `<kiwix_home>/kiwix` | Scripts and the `zim_files` directory |
+| `kiwix_install_method` | see above | `package`, `flatpak` or `docker` |
+| `kiwix_deploy_config` | `true` | Point the desktop app at the ZIM directory (other settings are kept) |
+| `kiwix_local_urls_file` | unset | URL list on the controller |
+| `kiwix_zim_source_custom` | unset | ZIM directory on the target to copy from |
+| `kiwix_enable_cron` | `false` | Scheduled sync |
+| `kiwix_cron_schedule` | `0 3 * * 0` | When it runs |
+| `kiwix_docker_port` | `8080` | Server port |
+| `kiwix_docker_version` | `latest` | `kiwix-serve` image tag |
+| `kiwix_uninstall` | `false` | Remove Kiwix and the cron job |
 
-If Docker network creation fails:
-1. Ensure Docker is installed and running
-2. Check if network already exists: `docker network ls`
-3. Set `kiwix_docker_network_create: false` to use existing network
+Docker memory, CPU, container and network settings are in [`defaults/main.yml`](defaults/main.yml).
 
-### Flatpak Installation Fails
+With `flatpak`, the app is sandboxed, so the role grants it access to the ZIM directory only.
 
-Ensure Flatpak is installed and functional on the target system.
+## Uninstall
 
-### Script Permission Issues
-
-If scripts don't execute, verify they have execute permissions:
-```bash
-chmod +x {{ kiwix_install_path }}/kiwix_zim_sync.sh
-chmod +x {{ kiwix_install_path }}/kiwix_zim_fetcher.sh
-```
-
-## Notes
-
-- **Script-driven Downloads**: The role deploys scripts; users are responsible for running downloads
-- **Flexible Installation Paths**: All files are copied to `kiwix_install_path` for easy relocation
-- **Idempotent**: Role and scripts are idempotent - rerunning is safe
-- **Docker Mounts**: Docker container automatically mounts `kiwix_install_path` to `/data` in the container
-- **Docker Dependencies**: Docker installation requires `geerlingguy.docker` role or manual Docker setup
-- **Flatpak Support**: Flatpak installations work with locally stored ZIM files
-
-## Configuration Variables Reference
-
-Key variables (see `defaults/main.yml` for complete list):
-
-- `kiwix_user`: Linux user to own the installation (default: `almir`)
-- `kiwix_home`: User's home directory
-- `kiwix_install_path`: Base path for scripts and ZIM files (default: `{{ kiwix_home }}/kiwix`)
-- `kiwix_install_method`: `package`, `docker`, or `flatpak`
-- `kiwix_local_urls_file`: Optional path to a pre-generated `zim_urls.txt` on the controller to copy to target
-- `kiwix_zim_source_custom`: Path on target to an existing ZIM files directory to sync into the role's path
-- `kiwix_enable_cron`: Enable automated cron-based syncing (default: `false`)
-- `kiwix_deploy_config`: Deploy kiwix-desktop config file (default: `true`)
-- `kiwix_uninstall`: Set to `true` to uninstall Kiwix
+Run with `kiwix_uninstall: true` and the same `kiwix_install_method`. ZIM files and scripts are left in place.
 
 ## License
 

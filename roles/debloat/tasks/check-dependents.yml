@@ -1,0 +1,24 @@
+---
+# Removing a package also removes whatever depends on it
+
+- name: Stop before removing a package in keep_packages
+  ansible.builtin.assert:
+    that: debloat_would_remove | intersect(keep_packages) | length == 0
+    quiet: true
+    fail_msg: >-
+      Nothing was removed. Packages in keep_packages depend on packages being
+      removed: {{ debloat_would_remove | intersect(keep_packages) | join(', ') }}.
+      Add what they depend on to keep_packages too.
+
+- name: Stop before removing packages that are not listed
+  ansible.builtin.assert:
+    that: >-
+      debloat_remove_dependents | bool
+      or debloat_would_remove | difference(debloat_packages_final) | length == 0
+    quiet: true
+    fail_msg: >-
+      Nothing was removed. These unlisted packages depend on listed ones and
+      would go too: {{ debloat_would_remove | difference(debloat_packages_final) | join(', ') }}.
+      To continue, either set debloat_remove_dependents: true, add them to
+      debloat_extra_packages, or add what they depend on to keep_packages.
+      Listed packages found: {{ debloat_packages_final | join(', ') }}

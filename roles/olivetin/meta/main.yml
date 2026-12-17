@@ -5,7 +5,7 @@ galaxy_info:
   description: "Install and configure OliveTin (package or docker)"
   company: brcak_zmaj
   license: GPL-3.0-or-later
-  min_ansible_version: "2.9"
+  min_ansible_version: "2.16"
   platforms:
     - name: Fedora
       versions:

@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+Types: deb
+URIs: {{ item.uris }}
+Suites: {{ proxmox_datacenter_manager_repo_suite }}
+Components: pdm-{{ item.name }}
+Signed-By: {{ proxmox_datacenter_manager_repo_signed_by }}

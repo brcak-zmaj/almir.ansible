@@ -1,0 +1,96 @@
+---
+# One entry of proxmox_datacenter_manager_remotes.
+- name: Look up the remote in the PDM
+  ansible.builtin.set_fact:
+    proxmox_datacenter_manager_remote_now: >-
+      {{ proxmox_datacenter_manager_remotes_current.json.data
+         | selectattr('id', 'equalto', proxmox_datacenter_manager_remote.id) | first | default({}) }}
+    proxmox_datacenter_manager_remote_nodes: []
+
+- name: Describe the nodes of the remote
+  ansible.builtin.include_tasks: remote_node.yml
+  loop: "{{ proxmox_datacenter_manager_remote.nodes | default([]) }}"
+  loop_control:
+    loop_var: proxmox_datacenter_manager_node
+    label: "{{ proxmox_datacenter_manager_node.hostname }}"
+  when: proxmox_datacenter_manager_remote.state | default('present') == 'present'
+
+# add, update, remove or none. A nodes list is compared without the default port 8006.
+- name: Decide what to do with the remote
+  ansible.builtin.set_fact:
+    proxmox_datacenter_manager_remote_action: >-
+      {% if proxmox_datacenter_manager_remote.state | default('present') == 'absent' -%}
+      {{ 'remove' if proxmox_datacenter_manager_remote_now | length > 0 else 'none' }}
+      {%- elif proxmox_datacenter_manager_remote_now | length == 0 -%}
+      add
+      {%- elif proxmox_datacenter_manager_remote_now.nodes | default([]) | map('regex_replace', ':8006(?=,|$)', '') | map('lower') | sort | list
+               != proxmox_datacenter_manager_remote_nodes | map('regex_replace', ':8006(?=,|$)', '') | map('lower') | sort | list
+               or proxmox_datacenter_manager_remote_now.disable | default(false) | bool
+                  != proxmox_datacenter_manager_remote.disable | default(false) | bool -%}
+      update
+      {%- else -%}
+      none
+      {%- endif %}
+
+- name: Remove the remote
+  ansible.builtin.uri:
+    url: >-
+      {{ proxmox_datacenter_manager_api }}/remotes/remote/{{ proxmox_datacenter_manager_remote.id }}{{
+      '?delete-token=true' if proxmox_datacenter_manager_remotes_delete_token | bool else '' }}
+    method: DELETE
+  changed_when: true
+  when: proxmox_datacenter_manager_remote_action == 'remove'
+
+- name: Add the remote
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/remotes/remote"
+    method: POST
+    body_format: json
+    body: >-
+      {{ {'id': proxmox_datacenter_manager_remote.id,
+          'type': proxmox_datacenter_manager_remote.type | default('pve'),
+          'nodes': proxmox_datacenter_manager_remote_nodes,
+          'authid': proxmox_datacenter_manager_remote.authid,
+          'token': proxmox_datacenter_manager_remote.secret}
+         | combine({'create-token': proxmox_datacenter_manager_remote.create_token}
+                   if proxmox_datacenter_manager_remote.create_token is defined else {})
+         | combine({'disable': proxmox_datacenter_manager_remote.disable}
+                   if proxmox_datacenter_manager_remote.disable is defined else {}) }}
+  register: proxmox_datacenter_manager_remote_added
+  failed_when: false
+  changed_when: proxmox_datacenter_manager_remote_added.status | default(0) == 200
+  when: proxmox_datacenter_manager_remote_action == 'add'
+
+# The call above is hidden by no_log (it carries the secret), so its error is shown here.
+- name: Check that the remote was added
+  ansible.builtin.assert:
+    that: proxmox_datacenter_manager_remote_added is skipped or proxmox_datacenter_manager_remote_added.status == 200
+    fail_msg: >-
+      The Datacenter Manager did not add the remote {{ proxmox_datacenter_manager_remote.id }}:
+      {{ proxmox_datacenter_manager_remote_added.msg | default('') }} {{ proxmox_datacenter_manager_remote_added.content | default('') }}.
+      With create_token, an API token of that name must not already exist on the remote.
+      Removing a remote leaves the token it made there unless
+      proxmox_datacenter_manager_remotes_delete_token is true.
+    quiet: true
+  no_log: false
+
+- name: Update the remote
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/remotes/remote/{{ proxmox_datacenter_manager_remote.id }}"
+    method: PUT
+    body_format: json
+    body:
+      nodes: "{{ proxmox_datacenter_manager_remote_nodes }}"
+      disable: "{{ proxmox_datacenter_manager_remote.disable | default(false) | bool }}"
+  changed_when: true
+  when: proxmox_datacenter_manager_remote_action == 'update'
+
+# A uri call is skipped in check mode, so say what it would have done.
+- name: Report the change to the remote
+  ansible.builtin.debug:
+    msg: "Would {{ proxmox_datacenter_manager_remote_action }} the remote {{ proxmox_datacenter_manager_remote.id }}"
+  changed_when: true
+  no_log: false
+  when:
+    - ansible_check_mode
+    - proxmox_datacenter_manager_remote_action != 'none'

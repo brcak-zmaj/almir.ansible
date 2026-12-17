@@ -1,11 +1,32 @@
 ---
 galaxy_info:
   author: Almir Zohorovic
-  description: Apply optimized system settings for Docker servers.
+  description: Log rotation, live restore and kernel settings for Docker hosts.
   license: GPL-3.0-or-later
-  min_ansible_version: "2.9"
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+    - name: EL
+      versions:
+        - "9"
+    - name: Fedora
+      versions:
+        - all
+
+  galaxy_tags:
+    - docker
+    - containers
+    - system
+    - performance
+    - sysctl
 
 dependencies:
   - role: brcak_zmaj.almir_ansible.motd
-    vars: {}
-
+    when: docker_tuning_motd_enabled | bool

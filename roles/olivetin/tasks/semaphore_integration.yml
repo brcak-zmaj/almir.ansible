@@ -1,177 +1,118 @@
 ---
-# Optional Semaphore integration — see defaults/main.yml for all
-# olivetin_semaphore_* variables. Deploys:
-#   1. The Semaphore API token, protected at rest — see below.
-#   2. A systemd drop-in on OliveTin's own service so its actions (which run
-#      as child processes of OliveTin) can reach the token at click-time.
-#   3. The scraper script (rendered from a Jinja2 template — override
-#      olivetin_semaphore_scraper_template for custom behavior).
-#   4. A systemd service+timer that runs the scraper on a schedule.
-# The scraper writes only its own file under config.d, so it never touches
-# actions/dashboards/ACLs you define yourself.
-#
-# Token protection: prefers systemd's built-in encrypted credentials
-# (LoadCredentialEncrypted=, systemd-creds — TPM2-sealed when a TPM is
-# present, host-key-bound otherwise; either way the token is never plaintext
-# on disk). Requires systemd >= 250 (Debian 12+/Ubuntu 22.04+/Fedora all
-# current releases). Falls back to a root-only (0600) plaintext
-# EnvironmentFile= on older systemd, which is still reasonably safe (single
-# file, root-only, never written into the actions config itself) but not as
-# strong. Auto-detected — nothing to configure.
+# Optional Semaphore integration:
+#   - stores the API token (encrypted with systemd-creds for package installs)
+#   - gives OliveTin's service access to it, so buttons can use it
+#   - installs a scraper script and timer that write one file in config.d
 
 - name: Assert required Semaphore integration variables are set
   ansible.builtin.assert:
     that:
       - olivetin_semaphore_url | length > 0
       - olivetin_semaphore_api_token | length > 0
-      - olivetin_semaphore_project_id | length > 0
+      - olivetin_semaphore_project_id | string | length > 0
       - olivetin_config_d_enabled | bool
     fail_msg: >-
-      olivetin_semaphore_integration_enabled is true but olivetin_semaphore_url,
-      olivetin_semaphore_api_token, olivetin_semaphore_project_id must all be
-      non-empty, and olivetin_config_d_enabled must be true (the scraper needs
-      config.d to write its actions file into).
+      The Semaphore integration needs olivetin_semaphore_url,
+      olivetin_semaphore_api_token, olivetin_semaphore_project_id and
+      olivetin_config_d_enabled: true.
+    quiet: true
   no_log: true
 
-- name: Resolve Semaphore scraper script path
+- name: Resolve Semaphore integration paths
   ansible.builtin.set_fact:
     olivetin_semaphore_scraper_script_path_resolved: >-
-      {{
-        olivetin_semaphore_scraper_script_path
-        if (olivetin_semaphore_scraper_script_path | length > 0)
-        else (olivetin_active_config_dir + '/semaphore-scraper.sh')
-      }}
-
-- name: Resolve Semaphore scraper output file path
-  ansible.builtin.set_fact:
+      {{ olivetin_semaphore_scraper_script_path
+         or olivetin_active_config_dir ~ '/semaphore-scraper.sh' }}
     olivetin_semaphore_scraper_output_file_resolved: >-
-      {{
-        olivetin_semaphore_scraper_output_file
-        if (olivetin_semaphore_scraper_output_file | length > 0)
-        else (olivetin_config_d_dir + '/50-semaphore-actions.yaml')
-      }}
+      {{ olivetin_semaphore_scraper_output_file
+         or olivetin_config_d_dir ~ '/50-semaphore-actions.yaml' }}
+    olivetin_semaphore_token_cred_file: "{{ olivetin_active_config_dir }}/.semaphore-api-token.cred"
+    olivetin_semaphore_token_env_file: "{{ olivetin_active_config_dir }}/.semaphore-api-token.env"
 
-- name: Resolve Semaphore token storage path
-  ansible.builtin.set_fact:
-    olivetin_semaphore_token_file: "{{ olivetin_active_config_dir }}/.semaphore-api-token"
-
-- name: Check whether systemd-creds is usable on this host
-  # Present since systemd 250, the same release LoadCredentialEncrypted= was
-  # introduced in — a version check would be more indirect than just trying
-  # the binary that has to exist either way.
+- name: Check whether systemd-creds is available
   ansible.builtin.command: systemd-creds --version
   register: olivetin_systemd_creds_check
   changed_when: false
   failed_when: false
 
+# Containers can't receive systemd credentials, so Docker uses the env file
 - name: Determine Semaphore token protection mode
   ansible.builtin.set_fact:
-    olivetin_semaphore_creds_available: "{{ olivetin_systemd_creds_check.rc == 0 }}"
+    olivetin_semaphore_creds_available: >-
+      {{ olivetin_install_method == 'package' and olivetin_systemd_creds_check.rc == 0 }}
 
-- name: Install jq (required by the scraper script)
+- name: Install scraper dependencies
   ansible.builtin.package:
-    name: jq
+    name: "{{ ['jq', 'curl'] if ansible_facts['os_family'] == 'Debian' else ['jq'] }}"
     state: present
   become: true
 
-# --- Encrypted credential path (systemd-creds available) --------------------
+# --- Encrypted credential ----------------------------------------------------
 
-- name: Set encrypted credential file path
-  ansible.builtin.set_fact:
-    olivetin_semaphore_token_cred_file: "{{ olivetin_semaphore_token_file }}.cred"
+- name: Store the token as an encrypted systemd credential
   when: olivetin_semaphore_creds_available
-
-- name: Check for an existing encrypted Semaphore token credential
-  ansible.builtin.stat:
-    path: "{{ olivetin_semaphore_token_cred_file }}"
-  register: olivetin_existing_token_cred
-  when: olivetin_semaphore_creds_available
-
-- name: Decrypt existing credential to check whether the token actually changed
-  ansible.builtin.command:
-    cmd: "systemd-creds decrypt --name=semaphore_api_token {{ olivetin_semaphore_token_cred_file }} -"
-  register: olivetin_existing_token_plaintext
-  changed_when: false
-  failed_when: false
-  no_log: true
-  when:
-    - olivetin_semaphore_creds_available
-    - olivetin_existing_token_cred.stat.exists
-
-- name: Encrypt Semaphore API token as a systemd credential
-  # Piped via stdin, never as a command-line argument (argv is visible via
-  # `ps aux` for the process's lifetime; stdin is not) — same reasoning as
-  # the Argon2id password hashing in users.yml.
-  ansible.builtin.command:
-    cmd: "systemd-creds encrypt --name=semaphore_api_token - {{ olivetin_semaphore_token_cred_file }}"
-    stdin: "{{ olivetin_semaphore_api_token }}"
   become: true
-  no_log: true
-  changed_when: true
-  when:
-    - olivetin_semaphore_creds_available
-    - >-
-      not olivetin_existing_token_cred.stat.exists
-      or olivetin_existing_token_plaintext.stdout != olivetin_semaphore_api_token
-  notify:
-    - Restart olivetin service
+  block:
+    - name: Check for an existing credential
+      ansible.builtin.stat:
+        path: "{{ olivetin_semaphore_token_cred_file }}"
+      register: olivetin_existing_token_cred
 
-- name: Restrict encrypted credential file permissions
-  ansible.builtin.file:
-    path: "{{ olivetin_semaphore_token_cred_file }}"
-    mode: '0600'
-    owner: root
-    group: root
-  become: true
-  when: olivetin_semaphore_creds_available
+    - name: Read the existing credential to see whether the token changed
+      ansible.builtin.command:
+        cmd: "systemd-creds decrypt --name=semaphore_api_token {{ olivetin_semaphore_token_cred_file }} -"
+      register: olivetin_existing_token_plaintext
+      changed_when: false
+      failed_when: false
+      no_log: true
+      when: olivetin_existing_token_cred.stat.exists
 
-- name: Remove any leftover plaintext token file from a previous fallback-mode run
-  ansible.builtin.file:
-    path: "{{ olivetin_semaphore_token_file }}.env"
-    state: absent
-  become: true
-  when: olivetin_semaphore_creds_available
+    - name: Encrypt Semaphore API token
+      ansible.builtin.command:
+        cmd: "systemd-creds encrypt --name=semaphore_api_token - {{ olivetin_semaphore_token_cred_file }}"
+        stdin: "{{ olivetin_semaphore_api_token }}"
+        stdin_add_newline: false
+      changed_when: true
+      no_log: true
+      when: >-
+        not olivetin_existing_token_cred.stat.exists
+        or olivetin_existing_token_plaintext.stdout != olivetin_semaphore_api_token
+      notify: Restart olivetin service
 
-# --- Plaintext env-file fallback (systemd-creds unavailable) ----------------
+    - name: Restrict credential file permissions
+      ansible.builtin.file:
+        path: "{{ olivetin_semaphore_token_cred_file }}"
+        mode: '0600'
+        owner: root
+        group: root
 
-- name: Set fallback plaintext env file path
-  ansible.builtin.set_fact:
-    olivetin_semaphore_token_env_file: "{{ olivetin_semaphore_token_file }}.env"
+    - name: Remove a leftover plaintext token file
+      ansible.builtin.file:
+        path: "{{ olivetin_semaphore_token_env_file }}"
+        state: absent
+
+# --- Plaintext env file (Docker, or systemd < 250) ----------------------------
+
+- name: Store the token in a root-only env file
   when: not olivetin_semaphore_creds_available
-
-- name: Remove any leftover encrypted credential from a previous systemd-creds-mode run
-  ansible.builtin.file:
-    path: "{{ olivetin_semaphore_token_file }}.cred"
-    state: absent
   become: true
-  when: not olivetin_semaphore_creds_available
+  block:
+    - name: Deploy Semaphore API token env file
+      ansible.builtin.template:
+        src: semaphore-scraper.env.j2
+        dest: "{{ olivetin_semaphore_token_env_file }}"
+        mode: '0600'
+        owner: root
+        group: root
+      no_log: true
+      notify: Restart olivetin service
 
-- name: Warn that the Semaphore token is falling back to plaintext-at-rest storage
-  ansible.builtin.debug:
-    msg: >-
-      systemd-creds is unavailable on this host (systemd < 250) — the
-      Semaphore API token will be stored as root-only (0600) plaintext at
-      {{ olivetin_semaphore_token_env_file }} instead of an encrypted systemd
-      credential. Still reasonably safe (single file, root-only, never
-      written into the actions config), but upgrading systemd would allow
-      the stronger, encrypted-at-rest option.
-  when: not olivetin_semaphore_creds_available
+    - name: Remove a leftover encrypted credential
+      ansible.builtin.file:
+        path: "{{ olivetin_semaphore_token_cred_file }}"
+        state: absent
 
-- name: Deploy Semaphore API token env file (fallback)
-  ansible.builtin.template:
-    src: semaphore-scraper.env.j2
-    dest: "{{ olivetin_semaphore_token_env_file }}"
-    mode: '0600'
-    owner: root
-    group: root
-  become: true
-  no_log: true
-  when: not olivetin_semaphore_creds_available
-  notify:
-    - Restart olivetin service
-    - Restart olivetin container
-
-# --- Common ------------------------------------------------------------------
+# --- Scraper and units --------------------------------------------------------
 
 - name: Deploy Semaphore scraper script
   ansible.builtin.template:
@@ -182,60 +123,39 @@
     group: root
   become: true
 
-- name: Ensure OliveTin systemd drop-in directory exists
-  ansible.builtin.file:
-    path: /etc/systemd/system/OliveTin.service.d
-    state: directory
-    mode: '0755'
-    owner: root
-    group: root
-  become: true
+- name: Give OliveTin's actions access to the token (package installs)
   when: olivetin_install_method == 'package'
+  become: true
+  block:
+    - name: Ensure OliveTin systemd drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/system/OliveTin.service.d
+        state: directory
+        mode: '0755'
 
-- name: Deploy systemd drop-in so OliveTin's own actions can reach the Semaphore token
+    - name: Deploy systemd drop-in
+      ansible.builtin.template:
+        src: olivetin-service-override.conf.j2
+        dest: /etc/systemd/system/OliveTin.service.d/semaphore-integration.conf
+        mode: '0644'
+      notify:
+        - Reload systemd daemon
+        - Restart olivetin service
+
+- name: Deploy Semaphore scraper systemd units
   ansible.builtin.template:
-    src: olivetin-service-override.conf.j2
-    dest: /etc/systemd/system/OliveTin.service.d/semaphore-integration.conf
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
     mode: '0644'
     owner: root
     group: root
   become: true
-  when: olivetin_install_method == 'package'
-  notify:
-    - Reload systemd daemon
-    - Restart olivetin service
-
-- name: Add Semaphore token env file to the OliveTin Docker container
-  # systemd credentials only apply to systemd-managed services — Docker has
-  # no equivalent built-in mechanism, so container installs always get the
-  # token as a plain environment variable (visible via `docker inspect`).
-  ansible.builtin.set_fact:
-    olivetin_docker_env: "{{ olivetin_docker_env | combine({'SEMAPHORE_API_TOKEN': olivetin_semaphore_api_token}) }}"
-  when: olivetin_install_method == 'docker'
-  no_log: true
-
-- name: Deploy Semaphore scraper systemd service unit
-  ansible.builtin.template:
-    src: olivetin-semaphore-scraper.service.j2
-    dest: /etc/systemd/system/olivetin-semaphore-scraper.service
-    mode: '0644'
-    owner: root
-    group: root
-  become: true
+  loop:
+    - olivetin-semaphore-scraper.service
+    - olivetin-semaphore-scraper.timer
   notify: Reload systemd daemon
 
-- name: Deploy Semaphore scraper systemd timer unit
-  ansible.builtin.template:
-    src: olivetin-semaphore-scraper.timer.j2
-    dest: /etc/systemd/system/olivetin-semaphore-scraper.timer
-    mode: '0644'
-    owner: root
-    group: root
-  become: true
-  register: olivetin_scraper_timer_deployed
-  notify: Reload systemd daemon
-
-- name: Flush handlers so the timer unit and OliveTin restart are in place before first run
+- name: Apply unit changes and restarts before the first scrape
   ansible.builtin.meta: flush_handlers
 
 - name: Enable and start Semaphore scraper timer
@@ -246,30 +166,22 @@
     daemon_reload: true
   become: true
 
-- name: Decrypt Semaphore token for the immediate bootstrap run
-  # The systemd timer's own runs get the token via LoadCredentialEncrypted=/
-  # EnvironmentFile= automatically; this one-off run is invoked directly by
-  # Ansible (not systemd), so it has no $CREDENTIALS_DIRECTORY of its own.
-  ansible.builtin.command:
-    cmd: "systemd-creds decrypt --name=semaphore_api_token {{ olivetin_semaphore_token_cred_file }} -"
+- name: Create the buttons now
   become: true
-  register: olivetin_bootstrap_token
-  no_log: true
-  changed_when: false
-  when: olivetin_semaphore_creds_available
+  block:
+    - name: Run the Semaphore scraper once
+      ansible.builtin.systemd:
+        name: olivetin-semaphore-scraper.service
+        state: started
+      changed_when: false
+  rescue:
+    - name: Read the log of the failed run
+      ansible.builtin.shell: >-
+        journalctl -o cat --no-pager _SYSTEMD_INVOCATION_ID="$(systemctl show
+        -p InvocationID --value olivetin-semaphore-scraper.service)"
+      register: olivetin_scraper_log
+      changed_when: false
 
-- name: Run Semaphore scraper once now so actions exist immediately
-  ansible.builtin.command:
-    cmd: "{{ olivetin_semaphore_scraper_script_path_resolved }}"
-  become: true
-  environment:
-    SEMAPHORE_API_TOKEN: >-
-      {{
-        olivetin_bootstrap_token.stdout
-        if olivetin_semaphore_creds_available
-        else olivetin_semaphore_api_token
-      }}
-  register: olivetin_scraper_first_run
-  changed_when: "'OK:' in olivetin_scraper_first_run.stdout"
-  failed_when: olivetin_scraper_first_run.rc != 0
-  no_log: true
+    - name: Report why the scraper failed
+      ansible.builtin.fail:
+        msg: "{{ olivetin_scraper_log.stdout_lines }}"

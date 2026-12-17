@@ -1,0 +1,85 @@
+---
+# One entry of proxmox_snapshot_guests as proxmox_snapshot_guest, for the action
+# in proxmox_snapshot_action (create, rollback or delete).
+- name: Check the guest
+  ansible.builtin.include_tasks:
+    file: check.yml
+    apply:
+      tags: [proxmox_snapshot]
+
+- name: Create the snapshot
+  when: proxmox_snapshot_action == 'create'
+  block:
+    - name: "Delete the snapshot to take it again: {{ proxmox_snapshot_guest.name }}"
+      ansible.builtin.command:
+        argv: >-
+          {{ [proxmox_snapshot_plan.tool, 'delsnapshot', proxmox_snapshot_guest.vmid | string, proxmox_snapshot_guest.name]
+             + (['--force', '1'] if proxmox_snapshot_guest.force | default(proxmox_snapshot_force) | bool else []) }}
+      when:
+        - proxmox_snapshot_plan.existing | length > 0
+        - proxmox_snapshot_guest.replace | default(proxmox_snapshot_replace) | bool
+      changed_when: true
+      register: proxmox_snapshot_result
+      until: proxmox_snapshot_result is succeeded or "can't lock" not in proxmox_snapshot_result.stderr | default('')
+      retries: 6
+      delay: 10
+
+    - name: "Take snapshot {{ proxmox_snapshot_guest.name }}"
+      ansible.builtin.command:
+        argv: >-
+          {{ [proxmox_snapshot_plan.tool, 'snapshot', proxmox_snapshot_guest.vmid | string, proxmox_snapshot_guest.name]
+             + (['--description', proxmox_snapshot_guest.description] if proxmox_snapshot_guest.description is defined else [])
+             + (['--vmstate', '1'] if proxmox_snapshot_plan.vmstate else []) }}
+      when: >-
+        proxmox_snapshot_plan.existing | length == 0
+        or proxmox_snapshot_guest.replace | default(proxmox_snapshot_replace) | bool
+      changed_when: true
+      register: proxmox_snapshot_result
+      until: proxmox_snapshot_result is succeeded or "can't lock" not in proxmox_snapshot_result.stderr | default('')
+      retries: 6
+      delay: 10
+
+    - name: "Update the description of snapshot {{ proxmox_snapshot_guest.name }}"
+      ansible.builtin.command:
+        argv:
+          - pvesh
+          - set
+          - "{{ proxmox_snapshot_plan.path }}/{{ proxmox_snapshot_guest.name }}/config"
+          - --description
+          - "{{ proxmox_snapshot_guest.description }}"
+      when:
+        - proxmox_snapshot_plan.existing | length > 0
+        - not proxmox_snapshot_guest.replace | default(proxmox_snapshot_replace) | bool
+        - proxmox_snapshot_guest.description is defined
+        - proxmox_snapshot_plan.existing.description | default('') | trim != proxmox_snapshot_guest.description | trim
+      changed_when: true
+
+- name: Roll the guest back
+  when: proxmox_snapshot_action == 'rollback'
+  block:
+    - name: "Roll the guest back to snapshot {{ proxmox_snapshot_guest.name }}"
+      ansible.builtin.command:
+        argv: >-
+          {{ [proxmox_snapshot_plan.tool, 'rollback', proxmox_snapshot_guest.vmid | string, proxmox_snapshot_guest.name]
+             + (['--start', '1'] if proxmox_snapshot_guest.start | default(proxmox_snapshot_start) | bool else [])
+             + (['--sync-time-on-resume', proxmox_snapshot_guest.sync_time | bool | ternary('1', '0')]
+                if proxmox_snapshot_plan.type == 'qemu' and proxmox_snapshot_guest.sync_time is defined else []) }}
+      changed_when: true
+      register: proxmox_snapshot_result
+      until: proxmox_snapshot_result is succeeded or "can't lock" not in proxmox_snapshot_result.stderr | default('')
+      retries: 6
+      delay: 10
+
+- name: Delete the snapshot
+  ansible.builtin.command:
+    argv: >-
+      {{ [proxmox_snapshot_plan.tool, 'delsnapshot', proxmox_snapshot_guest.vmid | string, proxmox_snapshot_guest.name]
+         + (['--force', '1'] if proxmox_snapshot_guest.force | default(proxmox_snapshot_force) | bool else []) }}
+  when:
+    - proxmox_snapshot_action == 'delete'
+    - proxmox_snapshot_plan.existing | length > 0
+  changed_when: true
+  register: proxmox_snapshot_result
+  until: proxmox_snapshot_result is succeeded or "can't lock" not in proxmox_snapshot_result.stderr | default('')
+  retries: 6
+  delay: 10

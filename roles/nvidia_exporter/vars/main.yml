@@ -1,0 +1,6 @@
+---
+nvidia_exporter_releases: https://github.com/utkuozdemir/nvidia_gpu_exporter/releases
+nvidia_exporter_service: nvidia_gpu_exporter
+nvidia_exporter_arch_map:
+  x86_64: amd64
+  aarch64: arm64

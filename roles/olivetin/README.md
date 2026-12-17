@@ -6,247 +6,132 @@
 
 # Ansible Role - OliveTin
 
-Lightweight Ansible role to install and configure OliveTin via package or Docker.
+Installs [OliveTin](https://www.olivetin.app), a web page of buttons that run predefined shell commands, from the official release package or Docker image.
 
-This README provides the minimum usage and variables needed to run the role in a playbook or as part of the `brcak_zmaj.almir_ansible` collection.
+## Default accounts
 
-## Quick Start
+| User | Password | Can do |
+|---|---|---|
+| `admin` | `$OLIVETIN_ADMIN_PASSWORD`, else `admin` | Run every action, including restarting services |
+| `guest` | `guest` | Look only |
 
-Package install (default):
+**Change these before the page is reachable by anyone else.** Set the admin password in the environment, or define your own accounts, which replaces both:
 
 ```yaml
-- hosts: servers
+olivetin_users:
+  - username: alice
+    usergroup: admins
+    password: "{{ lookup('env', 'ALICE_PASSWORD') }}"
+  - username: guest
+    usergroup: guests
+    password: guest
+```
+
+On the command line, pass them as JSON:
+
+```bash
+ansible-playbook play.yml -e '{"olivetin_users": [{"username": "admin", "usergroup": "admins", "password": "mysecret"}]}'
+```
+
+Passwords are stored as Argon2id hashes, made on the target.
+
+## Requirements
+
+- Ansible 2.16 or newer, with `community.docker` for Docker installs (installed with this collection)
+- `become: true`
+- systemd on the target
+
+Tested on Fedora 45, Debian 12 and 13, Ubuntu 24.04 and 26.04, and Rocky Linux 9 and 10. On Rocky, Alma and CentOS the role enables EPEL for the password library; on RHEL, enable EPEL first.
+
+## Quick start
+
+```yaml
+- name: Install OliveTin
+  hosts: servers
   become: true
   roles:
     - role: brcak_zmaj.almir_ansible.olivetin
-      vars:
-        olivetin_install_method: package
 ```
 
-Docker install:
+Then open `http://<host>:1337`. The role does not open firewall ports or set up TLS; put a reverse proxy in front for anything beyond a trusted network.
+
+`olivetin_version: latest` (the default) upgrades on each run. Pin a release tag such as `"3000.24.1"` to stay put.
+
+## Docker
 
 ```yaml
-- hosts: servers
+- name: Install OliveTin with Docker
+  hosts: servers
   become: true
   roles:
-    - role: geerlingguy.docker  # ensure docker present
     - role: brcak_zmaj.almir_ansible.olivetin
       vars:
         olivetin_install_method: docker
-        olivetin_docker_config_path: /opt/olivetin
 ```
 
-Docker installs also require the `community.docker` collection (declared as a
-collection dependency in `galaxy.yml`, so `ansible-galaxy collection install
-brcak_zmaj.almir_ansible` pulls it in automatically).
+The role installs Docker from the distribution if it is missing. RHEL and its clones do not package it, so [install Docker CE](https://docs.docker.com/engine/install/) there first.
 
-## Important Variables (defaults in `defaults/main.yml`)
+By default the container runs as root **with the Docker socket mounted**, which is full control of the host. Set `olivetin_docker_mount_socket: false` if your actions don't manage Docker.
 
-- `olivetin_install_method`: `package` or `docker` (default: `package`)
-- `olivetin_version`: `latest`, or a pinned release tag (e.g. `3000.19.0` —
-  OliveTin's tags are not "v"-prefixed). Package installs detect
-  `ansible_facts['architecture']` automatically (amd64/arm64/armv5/armv6/armv7/riscv64)
-  and, when pinned, skip the download/reinstall entirely if that exact
-  version is already installed.
-- `olivetin_config_path`: custom config file path (empty string = use role template)
-- `olivetin_config_dir`: `/etc/OliveTin` (package)
-- `olivetin_config_d_enabled`: `true` — adds `include: config.d` to the
-  rendered config so you (or the optional Semaphore integration below) can
-  drop in extra actions without ever touching the main config file.
-- `olivetin_docker_config_path`: `/docker/OliveTin` (docker)
-- `olivetin_docker_image`: Docker image name (default: `jamesread/olivetin`)
-- `olivetin_docker_container_name`: container name (default: `olivetin`)
-- `olivetin_docker_mount_socket`: `true` — mounts `/var/run/docker.sock` into
-  the container for Docker-controlling actions. Combined with the container
-  running as root, this is full root-equivalent host access — set to `false`
-  if you don't need Docker-controlling actions.
-- `olivetin_port`: HTTP port (default: `1337`)
+## Variables
 
-For a complete list see `defaults/main.yml`.
+| Variable | Default | Purpose |
+|---|---|---|
+| `olivetin_install_method` | `package` | `package` or `docker` |
+| `olivetin_version` | `latest` | Package release tag |
+| `olivetin_docker_version` | `latest` | Image tag |
+| `olivetin_port` | `1337` | Web port (package) |
+| `olivetin_docker_port` | `1337` | Web port (Docker) |
+| `olivetin_config_path` | empty | Your own config file on the target, installed instead of the role's template. Add `include: config.d` to it if you use that |
+| `olivetin_config_d_enabled` | `true` | Also load `config.d/` |
+| `olivetin_uninstall` | `false` | Remove OliveTin, its config and the Semaphore units. Docker, its network and helper packages stay |
 
-## Extending the config without editing it (`config.d`)
+The config is at `/etc/OliveTin/config.yaml`, or `/docker/OliveTin/config.yaml` for Docker. Access rules and the rest are in [`defaults/main.yml`](defaults/main.yml). The package installs a service named `OliveTin` (capital O and T).
 
-OliveTin supports splitting its config across a directory
-(`include: config.d` — see [reference/includes](https://docs.olivetin.app/reference/includes.html)),
-and `actions:` lists **merge** across every file found there (other keys like
-`dashboards`/`accessControlLists` are overwritten by whichever file loads
-last, so keep those in your main config). This role creates `config.d/` next
-to the config file and references it automatically, so:
+## Adding your own actions
 
-- You can drop your own action files into `config.d/` (by hand, or from your
-  own automation) and they'll show up alongside — never replacing — anything
-  else, including this role's own default demo actions.
-- The optional Semaphore integration below writes to exactly one file there
-  (`config.d/50-semaphore-actions.yaml`) and touches nothing else.
-- Actions are live-reloaded by OliveTin — no restart needed after adding a
-  `config.d` file (a browser refresh is enough to see new buttons).
+Put YAML files with an `actions:` list in `config.d/`, next to the config, then restart OliveTin (`sudo systemctl restart OliveTin`, or restart the container). Their actions are added to the existing ones. Keep other keys in the main config: the last file read wins. See [includes](https://docs.olivetin.app/reference/includes.html).
 
-Set `olivetin_config_d_enabled: false` to disable this (only relevant if
-you're also using `olivetin_config_path` to fully replace the config
-yourself).
+## Semaphore integration (optional)
 
-## Admin Password Behavior
-
-The role hashes passwords with **Argon2id** — the algorithm OliveTin requires
-for local users ([docs](https://docs.olivetin.app/security/local.html)) —
-on the **target host** (not the control node; the required Python packages
-are installed there automatically by this role). Hashing is idempotent: an
-unchanged password reuses its previously-generated hash (cached under
-`olivetin_state_dir`) instead of generating a new salt — and therefore a
-"changed" config and service restart — on every single run.
-
-The admin password can be provided via:
-
-- Control-node environment variable:
-
-```bash
-export OLIVETIN_ADMIN_PASSWORD='mysecret'
-ansible-playbook play.yml
-```
-
-- Or by passing `olivetin_users` with `--extra-vars`:
-
-```bash
-ansible-playbook play.yml --extra-vars 'olivetin_users=[{"username":"admin","usergroup":"admins","password":"mysecret"}]'
-```
-
-## Optional: Semaphore Integration
-
-Auto-generates OliveTin buttons from [Ansible Semaphore](https://semaphoreui.com)
-task templates in a project, kept in sync by a scheduled script (a systemd
-timer on the target host — no Docker required for this part regardless of
-`olivetin_install_method`). A button calls Semaphore's REST API to start the
-matching task; nothing more.
-
-This is entirely **opt-in** (`olivetin_semaphore_integration_enabled: false`
-by default) and additive — see [Extending the config](#extending-the-config-without-editing-it-configd)
-above for why enabling it never touches actions you define yourself.
+Makes one button for each task template of a [Semaphore](https://semaphoreui.com) project. A systemd timer on the host refreshes the list; new buttons appear without a restart.
 
 ```yaml
-- hosts: servers
+- name: OliveTin with Semaphore buttons
+  hosts: servers
   become: true
   roles:
     - role: brcak_zmaj.almir_ansible.olivetin
       vars:
         olivetin_semaphore_integration_enabled: true
         olivetin_semaphore_url: "http://semaphore.example.com:3000"
-        # Never hardcode secrets in a playbook committed to source control —
-        # this role deliberately does not read env vars/vault itself, so
-        # however you manage secrets normally is up to you:
         olivetin_semaphore_api_token: "{{ lookup('env', 'SEMAPHORE_API_TOKEN') }}"
         olivetin_semaphore_project_id: "1"
-        # Every template in the project becomes a button EXCEPT these IDs —
-        # review your project before enabling with an empty blocklist.
         olivetin_semaphore_blocklist_ids: [12, 34]
 ```
 
-Key variables (all in `defaults/main.yml`, prefixed `olivetin_semaphore_`):
+**Every template not in the blocklist becomes a button**, so check the project for destructive ones first.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `olivetin_semaphore_integration_enabled` | `false` | Master toggle |
-| `olivetin_semaphore_url` | `""` | Semaphore base URL, no trailing slash. Required when enabled. |
-| `olivetin_semaphore_api_token` | `""` | Bearer token (Semaphore UI → user menu → API Tokens). Required when enabled. Always `no_log`'d regardless of `olivetin_no_log_passwords`. |
-| `olivetin_semaphore_project_id` | `""` | Which Semaphore project to scrape. Required when enabled. |
-| `olivetin_semaphore_blocklist_ids` | `[]` | Template IDs to exclude. Empty = every template in the project gets a button. |
-| `olivetin_semaphore_action_acl` | `["admins"]` | ACL name(s) applied to every generated action (must exist in `olivetin_access_control_lists`) |
-| `olivetin_semaphore_action_confirm` | `true` | Require a confirmation click before running |
-| `olivetin_semaphore_scraper_interval` | `"5min"` | systemd `OnUnitActiveSec=` value |
-| `olivetin_semaphore_scraper_script_path` | `""` (auto) | Where the script is installed — defaults next to the OliveTin config dir |
-| `olivetin_semaphore_scraper_output_file` | `""` (auto) | Generated actions file — defaults to `config.d/50-semaphore-actions.yaml` |
-| `olivetin_semaphore_scraper_template` | `semaphore-scraper.sh.j2` | Override with your own Jinja2 template for different scraping/filtering logic |
+| `olivetin_semaphore_url` | empty | Base URL, no trailing slash (required) |
+| `olivetin_semaphore_api_token` | empty | API token from the Semaphore user menu (required) |
+| `olivetin_semaphore_project_id` | empty | Project to read (required) |
+| `olivetin_semaphore_blocklist_ids` | `[]` | Template IDs to leave out |
+| `olivetin_semaphore_action_acl` | `["admins"]` | Access lists added to each button |
+| `olivetin_semaphore_action_confirm` | `true` | Ask before running |
+| `olivetin_semaphore_scraper_interval` | `5min` | How often to refresh |
 
-**Security model:** the token is never written into the generated actions
-file itself, and is protected at rest using the strongest mechanism your
-host's systemd supports, auto-detected — nothing to configure:
+To refresh now: `sudo systemctl start olivetin-semaphore-scraper.service`.
 
-- **systemd >= 250** (Debian 12+/Ubuntu 22.04+/Fedora all current releases):
-  the token is encrypted with `systemd-creds` — TPM2-sealed when the host has
-  a working TPM, host-key-bound otherwise — and passed to both OliveTin's own
-  service (via a systemd drop-in, so button clicks at run-time can reach
-  Semaphore) and the scraper service via `LoadCredentialEncrypted=`. The
-  on-disk `.cred` file is ciphertext; even root reading it directly gets
-  nothing usable without `systemd-creds decrypt` and the host's own key.
-- **Older systemd**: falls back to a root-only (`0600`) plaintext env file,
-  shared via `EnvironmentFile=`. Still reasonably safe (single file,
-  root-only, never written into the actions config) but not encrypted at
-  rest — a role warning is emitted at deploy time when this path is taken.
+Setting `olivetin_semaphore_integration_enabled` back to `false` does not remove what was installed. Stop it with `sudo systemctl disable --now olivetin-semaphore-scraper.timer` and delete `config.d/50-semaphore-actions.yaml`, or uninstall the role.
 
-Review `templates/semaphore-scraper.sh.j2` before enabling this against a
-Semaphore project with destructive templates (Terraform destroys, cluster
-patching, etc.) — the blocklist is your responsibility to populate. Docker
-installs always use the plain-env-var path regardless of systemd version —
-systemd credentials only apply to systemd-managed services, and Docker has
-no equivalent built-in mechanism (the token is visible via `docker inspect`
-in that mode).
+**Where the token is kept:**
 
-Disabling the role (`olivetin_uninstall: true`) also removes the scraper's
-systemd units and the Docker-service drop-in.
+- **Package installs, systemd 250 or newer:** encrypted with `systemd-creds` and handed only to OliveTin and the scraper.
+- **Docker, or older systemd:** a root-only file. With Docker the token is also a container environment variable, visible through `docker inspect`.
 
-## Using in a Collection
-
-If you're using this role as part of the `brcak_zmaj.almir_ansible` collection:
-
-```bash
-ansible-galaxy collection install brcak_zmaj.almir_ansible
-```
-
-Then reference it in your playbook as:
-
-```yaml
-- hosts: servers
-  become: true
-  roles:
-    - role: brcak_zmaj.almir_ansible.olivetin
-```
-
-## Paths
-
-- Package config: `/etc/OliveTin/config.yaml` (+ `config.d/`)
-- Docker config: `<olivetin_docker_config_path>/config.yaml` (+ `config.d/`)
-
-## Service
-
-Package installs use a `systemd` service named `OliveTin` (case-sensitive).
-Use `sudo systemctl status OliveTin` to check. Note the underlying package
-itself is named lowercase `olivetin` (`dpkg -l | grep olivetin` /
-`rpm -q olivetin`) — only the service/binary/release-asset names use the
-`OliveTin` capitalization.
-
-## Cleanup
-
-This role allows to uninstall and cleanup when `olivetin_uninstall: true` is set.
-
-## Security Considerations
-
-### Docker Installation
-
-- The Docker container runs as `root` by default to access the Docker socket
-- `olivetin_docker_mount_socket: true` by default mounts the Docker socket for
-  Docker-controlling actions — combined with running as root, this is
-  effectively full host root access from inside the container. Set to
-  `false` if you don't need it.
-- See [OliveTin Docker Documentation](https://docs.olivetin.app/install/docker_compose.html) for alternatives
-
-### Firewall
-
-This role does **not** configure any firewall rules. Use
-`geerlingguy.firewall` or similar to restrict access to port 1337 (or your
-`olivetin_port`) to trusted networks, and consider a reverse proxy (Nginx,
-Apache, Caddy) with TLS for anything beyond a trusted LAN.
-
-### Configuration File
-
-- Ensure configuration file has appropriate permissions (644, root:root)
-- Review actions carefully before deployment
-- Use OliveTin's access control features for multi-user environments
-
-## Notes
-
-- **Default Behavior**: Installs via package manager unless `olivetin_install_method: docker` is set
-- **Configuration**: Uses role template by default, override with `olivetin_config_path`
-- **Version Control**: Use `latest` for the newest release, or pin an exact release tag
-- **Docker Dependencies**: Docker installation requires the `community.docker` collection (declared as a collection dependency) and either `geerlingguy.docker` or a manually-provisioned Docker install
+It is never written into the buttons' config file.
 
 ## References
 

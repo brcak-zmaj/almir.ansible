@@ -10,13 +10,10 @@
     olivetin_active_config_dir: >-
       {{ olivetin_docker_config_path if olivetin_install_method == 'docker' else olivetin_config_dir }}
 
+# The only file name and places OliveTin reads
 - name: Determine config file path
   ansible.builtin.set_fact:
-    olivetin_config_file: >-
-      {{
-        olivetin_config_path if (olivetin_config_path | length > 0)
-        else (olivetin_active_config_dir + '/config.yaml')
-      }}
+    olivetin_config_file: "{{ olivetin_active_config_dir }}/config.yaml"
 
 - name: Determine config.d directory path
   ansible.builtin.set_fact:
@@ -53,6 +50,24 @@
   when:
     - olivetin_config_d_enabled | bool
     - olivetin_use_role_config | bool
+
+- name: Install your own config file
+  ansible.builtin.copy:
+    src: "{{ olivetin_config_path }}"
+    dest: "{{ olivetin_config_file }}"
+    remote_src: true
+    mode: '0644'
+    owner: root
+    group: root
+  become: true
+  when:
+    - not olivetin_use_role_config | bool
+    - olivetin_config_path != olivetin_config_file
+  notify:
+    - Restart olivetin service
+    - Restart olivetin container
+  tags:
+    - update_config
 
 - name: Deploy config file from template
   ansible.builtin.template:

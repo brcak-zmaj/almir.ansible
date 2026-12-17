@@ -1,0 +1,38 @@
+---
+
+- name: Check for Docker
+  ansible.builtin.stat:
+    path: /usr/bin/docker
+  register: olivetin_docker_binary
+
+- name: Explain how to get Docker on RHEL and its clones
+  ansible.builtin.fail:
+    msg: >-
+      Docker is not installed. RHEL, Rocky and Alma do not package it, so
+      install Docker CE first: https://docs.docker.com/engine/install/
+  when:
+    - not olivetin_docker_binary.stat.exists
+    - ansible_facts['os_family'] == 'RedHat'
+    - ansible_facts['distribution'] != 'Fedora'
+
+- name: Install Docker from the distribution
+  ansible.builtin.package:
+    name: >-
+      {{ {'Debian': 'docker.io', 'RedHat': 'moby-engine', 'Archlinux': 'docker'}[ansible_facts['os_family']] }}
+    state: present
+    update_cache: true
+  become: true
+  when: not olivetin_docker_binary.stat.exists
+
+- name: Install the Python library Ansible's Docker modules need
+  ansible.builtin.package:
+    name: "{{ 'python-requests' if ansible_facts['os_family'] == 'Archlinux' else 'python3-requests' }}"
+    state: present
+  become: true
+
+- name: Ensure Docker is running
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+  become: true

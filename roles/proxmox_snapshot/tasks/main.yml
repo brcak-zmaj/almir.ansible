@@ -1,0 +1,6 @@
+---
+- name: Create the snapshots
+  ansible.builtin.import_tasks: run.yml
+  vars:
+    proxmox_snapshot_action: create
+  tags: [proxmox_snapshot]

@@ -1,0 +1,17 @@
+---
+# Facts every task file needs: the Proxmox node name and the cluster-wide list of
+# guests.
+- name: Read the node name
+  ansible.builtin.slurp:
+    src: /etc/pve/.members
+  register: proxmox_snapshot_members
+
+- name: Read the guest list of the cluster
+  ansible.builtin.slurp:
+    src: /etc/pve/.vmlist
+  register: proxmox_snapshot_vmlist_file
+
+- name: Index the guests
+  ansible.builtin.set_fact:
+    proxmox_snapshot_node: "{{ (proxmox_snapshot_members.content | b64decode | from_json).nodename }}"
+    proxmox_snapshot_vmlist: "{{ (proxmox_snapshot_vmlist_file.content | b64decode | from_json).ids | default({}) }}"

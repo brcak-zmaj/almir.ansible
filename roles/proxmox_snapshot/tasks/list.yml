@@ -1,0 +1,50 @@
+---
+# Lists the snapshots of the guests on this node. They also stay in the fact
+# proxmox_snapshot_list, a list of entries with vmid, name, snaptime, vmstate,
+# parent and description, for the playbook to use.
+- name: Read the guests of the cluster
+  ansible.builtin.import_tasks: node.yml
+
+- name: Read the snapshots
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/nodes/{{ proxmox_snapshot_node }}/{{ item.value.type }}/{{ item.key }}/snapshot"
+      - --output-format
+      - json
+  loop: >-
+    {{ proxmox_snapshot_vmlist | dict2items | selectattr('value.node', 'eq', proxmox_snapshot_node)
+       | selectattr('key', 'in', proxmox_snapshot_wanted if proxmox_snapshot_wanted else proxmox_snapshot_vmlist.keys() | list)
+       | sort(attribute='key') }}
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    proxmox_snapshot_wanted: "{{ proxmox_snapshot_list_vmids | map('string') | list }}"
+  register: proxmox_snapshot_lists
+  changed_when: false
+  check_mode: false
+
+# Every guest has a pseudo-snapshot called "current"; it is left out.
+- name: Collect the snapshots
+  ansible.builtin.set_fact:
+    proxmox_snapshot_list: >-
+      {%- set found = [] -%}
+      {%- for result in proxmox_snapshot_lists.results | selectattr('stdout', 'defined') -%}
+      {%- set _ = found.extend(result.stdout | from_json | rejectattr('name', 'eq', 'current')
+            | sort(attribute='snaptime') | map('combine', {'vmid': result.item.key | int}) | list) -%}
+      {%- endfor -%}
+      {{ found }}
+
+- name: Show the snapshots
+  ansible.builtin.debug:
+    msg: "{{ proxmox_snapshot_report.splitlines() }}"
+  vars:
+    proxmox_snapshot_report: |
+      Snapshots of the guests on {{ proxmox_snapshot_node }}, oldest first per guest:
+      {% for snapshot in proxmox_snapshot_list | default([]) %}
+      {{ '%-6s %s %-24s %-4s %s' | format(snapshot.vmid, '%Y-%m-%d %H:%M' | strftime(snapshot.snaptime | default(0)),
+           snapshot.name, 'RAM' if snapshot.vmstate | default(0) | int == 1 else '', snapshot.description | default('') | trim) | trim }}
+      {% else %}
+      (none)
+      {% endfor %}

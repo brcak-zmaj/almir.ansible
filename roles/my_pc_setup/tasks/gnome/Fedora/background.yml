@@ -21,17 +21,19 @@
     mode: '0644'
   when: wallpaper is defined and wallpaper == true
 
-- name: Set picture URI for GNOME desktop background | Backgroundv
+- name: Set picture URI for GNOME desktop background | Background
   become_user: "{{ user }}"
   community.general.dconf:
     key: "/org/gnome/desktop/background/picture-uri"
-    value: "'file:///usr/share/backgrounds/gnome/vnc-l.png'"
+    value: "'file://{{ wallpaper_dest }}/wallpaper.png'"
+  when: wallpaper is defined and wallpaper | bool
 
 - name: Set dark picture URI for GNOME desktop background | Background
   become_user: "{{ user }}"
   community.general.dconf:
     key: "/org/gnome/desktop/background/picture-uri-dark"
-    value: "'file:///usr/share/backgrounds/gnome/vnc-d.png'"
+    value: "'file://{{ wallpaper_dest }}/wallpaper.png'"
+  when: wallpaper is defined and wallpaper | bool
 
 - name: Set primary color for GNOME desktop background | Background
   become_user: "{{ user }}"

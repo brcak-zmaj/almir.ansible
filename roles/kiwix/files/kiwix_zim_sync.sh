@@ -25,12 +25,17 @@ set -euo pipefail
 
 # === Configuration ===
 readonly VERSION="1.0.0"
-readonly RED='\033[0;31m'
-readonly GREEN='\033[0;32m'
-readonly YELLOW='\033[1;33m'
-readonly BLUE='\033[0;34m'
-readonly CYAN='\033[0;36m'
-readonly NC='\033[0m'
+# No colour codes in cron logs or pipes
+if [[ -t 1 ]]; then
+    readonly RED='\033[0;31m'
+    readonly GREEN='\033[0;32m'
+    readonly YELLOW='\033[1;33m'
+    readonly BLUE='\033[0;34m'
+    readonly CYAN='\033[0;36m'
+    readonly NC='\033[0m'
+else
+    readonly RED='' GREEN='' YELLOW='' BLUE='' CYAN='' NC=''
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly DEFAULT_URL_FILE="${SCRIPT_DIR}/zim_files/zim_urls.txt"
@@ -72,9 +77,9 @@ declare -A SELECTED_DELETIONS=()    # filename -> 1
 # Stats
 STAT_URLS_UPDATED=0
 STAT_DOWNLOADED=0
-STAT_SKIPPED=0
 STAT_FAILED=0
 STAT_DELETED=0
+STAT_UNCHECKED=0
 
 # === Logging ===
 log_info()    { echo -e "${GREEN}[INFO]${NC} $1"; }
@@ -161,11 +166,11 @@ parse_args() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -u|--urls)
-                URL_FILE="$2"
+                URL_FILE="${2:?-u needs a file path}"
                 shift 2
                 ;;
             -p|--path)
-                DOWNLOAD_DIR="$2"
+                DOWNLOAD_DIR="${2:?-p needs a directory}"
                 shift 2
                 ;;
             -a|--auto)
@@ -213,7 +218,7 @@ parse_zim_filename() {
     local filename=$1
     filename="${filename%.zim}"
     
-    if [[ "$filename" =~ ^(.+)_([0-9]{4}-[0-9]{2})$ ]]; then
+    if [[ "$filename" =~ ^(.+)_([0-9]{4}-[0-9]{2}[a-z]?)$ ]]; then
         echo "${BASH_REMATCH[1]}|${BASH_REMATCH[2]}"
     else
         echo "${filename}|"
@@ -239,30 +244,29 @@ format_size() {
     fi
 }
 
-# Get file size (cross-platform)
 get_file_size() {
-    local file=$1
-    stat -f%z "$file" 2>/dev/null || stat -c%s "$file" 2>/dev/null || echo "0"
+    stat -c%s "$1" 2>/dev/null || echo "0"
 }
 
-# Get expected size from URL headers
+# Size of the final response after mirror redirects; empty if unavailable
 get_remote_size() {
-    local url=$1
-    curl -sI "$url" 2>/dev/null | grep -i "content-length" | awk '{print $2}' | tr -d '\r\n'
+    curl -sfIL --max-time 30 "$1" 2>/dev/null |
+        awk '{sub(/\r$/, "")} /^HTTP\// {size=""} tolower($1) == "content-length:" {size=$2} END {print size}' || true
 }
 
-# Check if local file is complete
+# Returns 0 = complete, 1 = incomplete, 2 = could not ask the server
 is_file_complete() {
     local file_path=$1
     local url=$2
     
     [[ ! -f "$file_path" ]] && return 1
+    # aria2c preallocates the full size, so its control file marks a partial download
+    [[ -f "${file_path}.aria2" ]] && return 1
     
     local expected=$(get_remote_size "$url")
-    [[ -z "$expected" || "$expected" == "0" ]] && return 0
+    [[ -z "$expected" || "$expected" == "0" ]] && return 2
     
-    local actual=$(get_file_size "$file_path")
-    [[ "$actual" -eq "$expected" ]]
+    [[ "$(get_file_size "$file_path")" -eq "$expected" ]]
 }
 
 # Check if pattern exists on Kiwix (for orphan protection)
@@ -273,7 +277,7 @@ check_pattern_exists_on_kiwix() {
     local temp_html=$(mktemp)
     trap "rm -f '$temp_html'" RETURN
     
-    if ! curl -s --max-time 15 "${KIWIX_BASE_URL}/${category}/" > "$temp_html" 2>/dev/null; then
+    if ! curl -sfL --max-time 30 "${KIWIX_BASE_URL}/${category}/" > "$temp_html" 2>/dev/null; then
         return 1
     fi
     
@@ -286,10 +290,11 @@ check_pattern_exists_on_kiwix() {
 load_url_file() {
     if [[ ! -f "$URL_FILE" ]]; then
         log_error "URL file not found: $URL_FILE"
+        log_info "Create one with kiwix_zim_fetcher.sh, or pass -u FILE"
         exit 1
     fi
     
-    while IFS= read -r line; do
+    while IFS= read -r line || [[ -n "$line" ]]; do
         [[ -z "$line" || "$line" == \#* ]] && continue
         [[ "$line" =~ ^https?:// ]] || continue
         
@@ -454,7 +459,9 @@ fetch_latest_version() {
     local temp_html=$(mktemp)
     trap "rm -f '$temp_html'" RETURN
     
-    curl -s --max-time 15 "${KIWIX_BASE_URL}/${category}/" > "$temp_html" 2>/dev/null
+    if ! curl -sfL --max-time 30 "${KIWIX_BASE_URL}/${category}/" > "$temp_html" 2>/dev/null; then
+        return 1
+    fi
     [[ ! -s "$temp_html" ]] && return
     
     local latest_url="" latest_date="" latest_size=""
@@ -484,7 +491,7 @@ fetch_latest_version() {
         fi
     done < "$temp_html"
     
-    [[ -n "$latest_url" ]] && echo "${latest_url}|${latest_size:-0}"
+    if [[ -n "$latest_url" ]]; then echo "${latest_url}|${latest_size:-0}"; fi
 }
 
 # Check for URL updates
@@ -523,7 +530,11 @@ check_for_updates() {
         
         printf "\r  [%d/%d] Checking: %-40s" "$checked" "$total" "$base"
         
-        local latest=$(fetch_latest_version "$category" "$base")
+        local latest
+        if ! latest=$(fetch_latest_version "$category" "$base"); then
+            STAT_UNCHECKED=$((STAT_UNCHECKED + 1))
+            continue
+        fi
         if [[ -n "$latest" ]]; then
             local latest_url="${latest%|*}"
             local latest_size="${latest#*|}"
@@ -541,8 +552,12 @@ check_for_updates() {
     printf "\r%80s\r" ""
     echo ""
     
+    if [[ $STAT_UNCHECKED -gt 0 ]]; then
+        log_warn "Could not check ${STAT_UNCHECKED} of ${total} files (is Kiwix reachable?)"
+    fi
+
     if [[ ${#UPDATES_AVAILABLE[@]} -eq 0 ]]; then
-        log_info "All URLs are up to date!"
+        if [[ $STAT_UNCHECKED -eq 0 ]]; then log_info "All URLs are up to date!"; fi
         return 1
     fi
     
@@ -593,8 +608,9 @@ apply_url_updates() {
     fi
     
     local temp_file="${URL_FILE}.tmp"
+    : > "$temp_file"
     
-    while IFS= read -r line; do
+    while IFS= read -r line || [[ -n "$line" ]]; do
         if [[ -z "$line" || "$line" == \#* ]]; then
             echo "$line" >> "$temp_file"
             continue
@@ -624,8 +640,12 @@ find_downloads_and_old_files() {
         local filename=$(basename "$url")
         local file_path="${DOWNLOAD_DIR}/${filename}"
         
-        if [[ ! -f "$file_path" ]] || ! is_file_complete "$file_path" "$url"; then
+        local state=0
+        is_file_complete "$file_path" "$url" || state=$?
+        if [[ $state -eq 1 ]]; then
             TO_DOWNLOAD+=("$url")
+        elif [[ $state -eq 2 ]]; then
+            log_warn "Cannot verify ${filename} (server unreachable or file gone), leaving it as is"
         fi
     done
     
@@ -691,46 +711,42 @@ check_orphan_protection() {
 download_with_aria2c() {
     local url=$1
     local filename=$(basename "$url")
-    
-    local resume_flag=""
-    [[ -f "${DOWNLOAD_DIR}/${filename}" ]] && resume_flag="--continue=true"
-    
-    aria2c \
-        --dir="$DOWNLOAD_DIR" \
-        --out="$filename" \
-        --max-connection-per-server="$ARIA2C_CONNECTIONS" \
-        --split="$ARIA2C_SPLIT" \
-        --max-tries="$ARIA2C_MAX_TRIES" \
-        --timeout="$ARIA2C_TIMEOUT" \
-        --check-certificate=false \
-        --auto-file-renaming=false \
-        $resume_flag \
-        "$url" 2>&1
+    local -a opts=(
+        --dir="$DOWNLOAD_DIR"
+        --out="$filename"
+        --max-connection-per-server="$ARIA2C_CONNECTIONS"
+        --split="$ARIA2C_SPLIT"
+        --max-tries="$ARIA2C_MAX_TRIES"
+        --timeout="$ARIA2C_TIMEOUT"
+        --auto-file-renaming=false
+        --continue=true
+        # Large files are answered with a metalink: use it, don't save it
+        --follow-metalink=mem
+    )
+    # No progress bars in cron logs
+    [[ "$AUTO_MODE" == "true" ]] && opts+=(--console-log-level=warn --summary-interval=0 --show-console-readout=false)
+
+    aria2c "${opts[@]}" "$url" 2>&1
 }
 
 download_with_wget() {
     local url=$1
     local filename=$(basename "$url")
+    local progress="--progress=bar:force"
+    [[ "$AUTO_MODE" == "true" ]] && progress="--no-verbose"
     
     wget \
         -O "${DOWNLOAD_DIR}/${filename}" \
         --timeout="$WGET_TIMEOUT" \
         --tries=3 \
         --continue \
-        --progress=bar:force \
+        "$progress" \
         "$url" 2>&1
 }
 
 download_file() {
     local url=$1
     local filename=$(basename "$url")
-    local file_path="${DOWNLOAD_DIR}/${filename}"
-    
-    if is_file_complete "$file_path" "$url"; then
-        log_info "Already complete: ${filename}"
-        STAT_SKIPPED=$((STAT_SKIPPED + 1))
-        return 0
-    fi
     
     log_download "Downloading: ${filename}"
     
@@ -739,24 +755,12 @@ download_file() {
         return 0
     fi
     
-    local success=false
+    local downloader=download_with_wget
+    command -v aria2c &>/dev/null && downloader=download_with_aria2c
     
-    if command -v aria2c &>/dev/null; then
-        if download_with_aria2c "$url"; then
-            success=true
-        else
-            log_warn "aria2c failed, trying wget..."
-        fi
-    fi
-    
-    if [[ "$success" == "false" ]] && command -v wget &>/dev/null; then
-        download_with_wget "$url" && success=true
-    fi
-    
-    if [[ "$success" == "true" ]]; then
+    if "$downloader" "$url"; then
         log_info "Downloaded: ${filename}"
         STAT_DOWNLOADED=$((STAT_DOWNLOADED + 1))
-        return 0
     else
         log_error "Failed: ${filename}"
         STAT_FAILED=$((STAT_FAILED + 1))
@@ -913,6 +917,15 @@ execute_deletions() {
     
     for filename in "${!SELECTED_DELETIONS[@]}"; do
         local file_path="${DOWNLOAD_DIR}/${filename}"
+        local parsed=$(parse_zim_filename "$filename")
+        local new_url="${URL_PATTERNS[${parsed%|*}]}"
+        local new_file=$(basename "$new_url")
+
+        # Never remove the old copy until its replacement is verified complete
+        if [[ "$DRY_RUN" != "true" ]] && ! is_file_complete "${DOWNLOAD_DIR}/${new_file}" "$new_url"; then
+            log_protect "Keeping ${filename}: ${new_file} is not downloaded and verified"
+            continue
+        fi
         
         if [[ "$DRY_RUN" == "true" ]]; then
             log_info "[DRY RUN] Would delete: ${filename}"
@@ -935,6 +948,7 @@ verify_files() {
     
     local verified=0
     local incomplete=0
+    local unknown=0
     
     for url in "${!URL_ENTRIES[@]}"; do
         local filename=$(basename "$url")
@@ -944,18 +958,19 @@ verify_files() {
         
         printf "\r  Checking: %-50s" "$filename"
         
-        if is_file_complete "$file_path" "$url"; then
-            verified=$((verified + 1))
-        else
-            incomplete=$((incomplete + 1))
-            echo ""
-            log_warn "Incomplete: $filename"
-        fi
+        local state=0
+        is_file_complete "$file_path" "$url" || state=$?
+        case $state in
+            0) verified=$((verified + 1)) ;;
+            1) incomplete=$((incomplete + 1)); echo ""; log_warn "Incomplete: $filename" ;;
+            2) unknown=$((unknown + 1)); echo ""; log_warn "Could not verify: $filename" ;;
+        esac
     done
     
     printf "\r%80s\r" ""
     echo ""
-    log_info "Verified: ${verified} complete, ${incomplete} incomplete"
+    log_info "Verified: ${verified} complete, ${incomplete} incomplete, ${unknown} not verifiable"
+    [[ $incomplete -eq 0 && $unknown -eq 0 ]]
 }
 
 # === Command Runners ===
@@ -1001,6 +1016,7 @@ run_sync() {
     
     echo ""
     log_info "=== Phase 2: Downloading Files ==="
+    if [[ "$DRY_RUN" == "true" ]]; then log_info "Dry run: the URL file was not updated, so this shows its current entries"; fi
     echo ""
     run_download
 }
@@ -1016,12 +1032,11 @@ run_verify() {
 print_summary() {
     echo ""
     log_info "=== Summary ==="
-    [[ $STAT_URLS_UPDATED -gt 0 ]] && log_info "URLs updated: ${STAT_URLS_UPDATED}"
-    [[ $STAT_DOWNLOADED -gt 0 ]] && log_info "Downloaded: ${STAT_DOWNLOADED}"
-    [[ $STAT_SKIPPED -gt 0 ]] && log_info "Skipped (complete): ${STAT_SKIPPED}"
-    [[ $STAT_FAILED -gt 0 ]] && log_warn "Failed: ${STAT_FAILED}"
-    [[ $STAT_DELETED -gt 0 ]] && log_info "Deleted: ${STAT_DELETED}"
-    [[ ${#OLD_FILE_PROTECTED[@]} -gt 0 ]] && log_info "Protected: ${#OLD_FILE_PROTECTED[@]}"
+    if [[ $STAT_URLS_UPDATED -gt 0 ]]; then log_info "URLs updated: ${STAT_URLS_UPDATED}"; fi
+    if [[ $STAT_DOWNLOADED -gt 0 ]]; then log_info "Downloaded: ${STAT_DOWNLOADED}"; fi
+    if [[ $STAT_FAILED -gt 0 ]]; then log_warn "Failed: ${STAT_FAILED}"; fi
+    if [[ $STAT_DELETED -gt 0 ]]; then log_info "Deleted: ${STAT_DELETED}"; fi
+    if [[ ${#OLD_FILE_PROTECTED[@]} -gt 0 ]]; then log_info "Protected: ${#OLD_FILE_PROTECTED[@]}"; fi
 }
 
 # === Main ===
@@ -1056,7 +1071,10 @@ main() {
             ;;
     esac
     
-    [[ "$COMMAND" != "verify" ]] && print_summary
+    [[ "$COMMAND" == "verify" ]] && return
+    print_summary
+    # Non-zero exit so cron and scripts notice failures
+    [[ $STAT_FAILED -eq 0 && $STAT_UNCHECKED -eq 0 ]]
 }
 
 main "$@"

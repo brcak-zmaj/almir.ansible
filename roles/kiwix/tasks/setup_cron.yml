@@ -1,12 +1,23 @@
 ---
 
+- name: Install cron
+  ansible.builtin.package:
+    name: "{{ kiwix_cron_packages }}"
+    state: present
+
+- name: Ensure cron is running
+  ansible.builtin.service:
+    name: "{{ kiwix_cron_service }}"
+    enabled: true
+    state: started
+
 - name: Create cron job for ZIM sync
   ansible.builtin.cron:
     name: "Kiwix ZIM sync"
-    minute: "{{ (kiwix_cron_schedule.split() | list)[0] }}"
-    hour: "{{ (kiwix_cron_schedule.split() | list)[1] }}"
-    day: "{{ (kiwix_cron_schedule.split() | list)[2] }}"
-    month: "{{ (kiwix_cron_schedule.split() | list)[3] }}"
-    weekday: "{{ (kiwix_cron_schedule.split() | list)[4] }}"
+    minute: "{{ kiwix_cron_schedule.split()[0] }}"
+    hour: "{{ kiwix_cron_schedule.split()[1] }}"
+    day: "{{ kiwix_cron_schedule.split()[2] }}"
+    month: "{{ kiwix_cron_schedule.split()[3] }}"
+    weekday: "{{ kiwix_cron_schedule.split()[4] }}"
     job: "{{ kiwix_cron_cmd }}"
     state: present

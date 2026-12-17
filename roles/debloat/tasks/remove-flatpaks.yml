@@ -1,26 +1,38 @@
 ---
 
-- name: Remove flatpak applications (user installation)
-  become: true
-  become_user: "{{ debloat_flatpak_user }}"
-  community.general.flatpak:
-    method: user
-    name: "{{ item }}"
-    state: absent
-  loop: "{{ debloat_flatpaks_final }}"
-  register: debloat_flatpaks_removal
-  failed_when: false
-  when:
-    - debloat_flatpaks_final | length > 0
-    - debloat_flatpak_user | length > 0
+- name: Check whether flatpak is installed
+  ansible.builtin.stat:
+    path: /usr/bin/flatpak
+  register: debloat_flatpak_binary
 
-- name: Remove flatpak applications (system installation)
-  become: true
-  community.general.flatpak:
-    method: system
-    name: "{{ item }}"
-    state: absent
-  loop: "{{ debloat_flatpaks_final }}"
-  register: debloat_flatpaks_removal_system
-  failed_when: false
-  when: debloat_flatpaks_final | length > 0
+- name: Remove flatpak applications
+  when:
+    - debloat_flatpak_binary.stat.exists
+    - debloat_flatpaks | length > 0
+  vars:
+    debloat_flatpaks: "{{ (uninstall_flatpak_packages + debloat_extra_flatpaks) | unique }}"
+  block:
+    - name: Look up the flatpak user
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ debloat_flatpak_user }}"
+        fail_key: false
+      when: debloat_flatpak_user | length > 0
+
+    - name: Remove flatpak applications (user installation)
+      community.general.flatpak:
+        method: user
+        name: "{{ debloat_flatpaks }}"
+        state: absent
+      become: true
+      become_user: "{{ debloat_flatpak_user }}"
+      when:
+        - debloat_flatpak_user | length > 0
+        - ansible_facts['getent_passwd'][debloat_flatpak_user] is not none
+
+    - name: Remove flatpak applications (system installation)
+      community.general.flatpak:
+        method: system
+        name: "{{ debloat_flatpaks }}"
+        state: absent
+      become: true

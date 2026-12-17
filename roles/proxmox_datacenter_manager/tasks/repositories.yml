@@ -1,0 +1,24 @@
+---
+- name: Write the repository file
+  ansible.builtin.template:
+    src: apt.sources.j2
+    dest: "/etc/apt/sources.list.d/pdm-{{ item.name }}.sources"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ proxmox_datacenter_manager_repositories | selectattr('name', 'equalto', proxmox_datacenter_manager_repository) }}"
+  loop_control:
+    label: "pdm-{{ item.name }}"
+  notify: Refresh the APT cache
+
+- name: Remove the files of the repositories not chosen
+  ansible.builtin.file:
+    path: "/etc/apt/sources.list.d/pdm-{{ item.name }}.sources"
+    state: absent
+  loop: "{{ proxmox_datacenter_manager_repositories | rejectattr('name', 'equalto', proxmox_datacenter_manager_repository) }}"
+  loop_control:
+    label: "pdm-{{ item.name }}"
+  notify: Refresh the APT cache
+
+- name: Apply repository changes before installing anything
+  ansible.builtin.meta: flush_handlers

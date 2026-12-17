@@ -1,7 +1,40 @@
 ---
+- name: Apply kernel settings
+  ansible.builtin.command: sysctl -p /etc/sysctl.d/99-docker.conf
+  become: true
+  changed_when: true
 
-- name: reload sysctl
-  command: /sbin/sysctl --system
-  args:
-    warn: false
-  listen: reload sysctl
+# A reload turns live restore on first, so the restart leaves containers running
+- name: Reload Docker
+  ansible.builtin.systemd_service:
+    name: docker.service
+    state: reloaded
+  become: true
+  when:
+    - docker_tuning_restart | bool
+    - ansible_facts['services']['docker.service']['state'] | default('') == 'running'
+  listen: Restart Docker
+
+- name: Wait for live restore
+  ansible.builtin.command: docker info --format '{% raw %}{{.LiveRestoreEnabled}}{% endraw %}'
+  register: docker_tuning_live
+  until: docker_tuning_live.stdout == 'true'
+  retries: 10
+  delay: 1
+  become: true
+  changed_when: false
+  when:
+    - docker_tuning_restart | bool
+    - ansible_facts['services']['docker.service']['state'] | default('') == 'running'
+    - docker_tuning_desired['live-restore'] | default(false)
+  listen: Restart Docker
+
+- name: Restart the Docker daemon
+  ansible.builtin.systemd_service:
+    name: docker.service
+    state: restarted
+  become: true
+  when:
+    - docker_tuning_restart | bool
+    - ansible_facts['services']['docker.service']['state'] | default('') == 'running'
+  listen: Restart Docker

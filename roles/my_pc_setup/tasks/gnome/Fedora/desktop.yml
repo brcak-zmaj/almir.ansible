@@ -9,7 +9,7 @@
   become_user: "{{ user }}"
   community.general.dconf:
     key: /org/gnome/desktop/interface/accent-color
-    value: "'yellow'"
+    value: "'{{ gnome_accent_color }}'"
 
 - name: GNOME Interface | Set icon theme
   become_user: "{{ user }}"
@@ -82,3 +82,26 @@
   community.general.dconf:
     key: /org/gnome/desktop/privacy/report-technical-problems
     value: "true"
+
+- name: Qt Wayland IM fix | Ensure environment.d directory exists
+  ansible.builtin.file:
+    path: "{{ home_dir }}/.config/environment.d"
+    state: directory
+    owner: "{{ user }}"
+    group: "{{ group }}"
+    mode: '0755'
+  tags: [gnome, qt, wayland, input]
+
+- name: Qt Wayland IM fix | Override QT_IM_MODULES to bypass zwp_text_input_v3
+  ansible.builtin.copy:
+    dest: "{{ home_dir }}/.config/environment.d/qt-im-fix.conf"
+    owner: "{{ user }}"
+    group: "{{ group }}"
+    mode: '0644'
+    content: |
+      # Bypass Qt6 zwp_text_input_v3 Wayland text input path.
+      # GNOME Mutter sends null-surface leave events that corrupt Qt's IM focus state,
+      # causing key floods (duplicate characters) in Konsole under GNOME Wayland.
+      # Forcing IBus-only removes the dual-delivery race condition.
+      QT_IM_MODULES=ibus
+  tags: [gnome, qt, wayland, input]

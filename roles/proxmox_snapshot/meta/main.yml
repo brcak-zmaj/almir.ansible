@@ -1,0 +1,17 @@
+---
+galaxy_info:
+  author: Almir Zohorovic
+  description: Create, roll back, delete and list snapshots of Proxmox VE virtual machines and containers.
+  license: GPL-3.0-or-later
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+  galaxy_tags:
+    - proxmox
+    - snapshot
+    - rollback
+
+dependencies: []

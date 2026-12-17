@@ -1,22 +1,38 @@
 ---
 # Install Kiwix via Flatpak
 
-- name: Check if Flatpak is installed
-  ansible.builtin.command: which flatpak
-  register: flatpak_check
+- name: Install Flatpak
+  ansible.builtin.package:
+    name: flatpak
+    state: present
+    update_cache: true
+
+- name: Add the Flathub remote
+  community.general.flatpak_remote:
+    name: flathub
+    flatpakrepo_url: https://flathub.org/repo/flathub.flatpakrepo
+    state: present
+
+- name: Install or upgrade Kiwix from Flathub
+  community.general.flatpak:
+    name: "{{ kiwix_flatpak_app_id }}"
+    state: latest
+
+# The sandbox has no access to the user's files by default
+- name: Read the Flatpak permission overrides
+  ansible.builtin.command:
+    argv: [flatpak, override, --show, "{{ kiwix_flatpak_app_id }}"]
+  register: kiwix_flatpak_overrides
   changed_when: false
-  failed_when: false
 
-- name: Warn if Flatpak is not installed
-  ansible.builtin.debug:
-    msg: "Flatpak is not installed. Please install Flatpak first using a Flatpak role or manually."
-  when: flatpak_check.rc != 0
-
-- name: Fail if Flatpak is not available
-  ansible.builtin.fail:
-    msg: "Flatpak is required for Flatpak installation method. Please install Flatpak first."
-  when: flatpak_check.rc != 0
-
-- name: Install Kiwix via Flatpak
-  ansible.builtin.command: "flatpak install -y flathub {{ kiwix_flatpak_app_id }}"
-  when: flatpak_check.rc == 0
+- name: Let Kiwix use the ZIM directory
+  ansible.builtin.command:
+    argv:
+      - flatpak
+      - override
+      - "--filesystem={{ kiwix_install_path }}/zim_files"
+      - "{{ kiwix_flatpak_app_id }}"
+  changed_when: true
+  when: >-
+    kiwix_install_path ~ '/zim_files'
+    not in (kiwix_flatpak_overrides.stdout | regex_findall('[^=;\n]+'))

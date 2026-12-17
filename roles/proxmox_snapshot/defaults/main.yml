@@ -1,0 +1,33 @@
+---
+# Snapshots of Proxmox VE virtual machines and containers: create (the default
+# task file), roll back, delete and list. Like proxmox_restore it performs
+# actions on the node it runs on. See README.md for the task files.
+
+# One entry per snapshot.
+#
+# proxmox_snapshot_guests:
+#   - vmid: 200
+#     name: before-upgrade        # a letter, then letters, digits, _ or -; 2 to 40 characters
+#     description: Before the 2026-12 patch run
+#     vmstate: true               # VMs only: include the memory, so a rollback resumes the running VM
+#
+# Settings of an entry (vmid and name are required):
+#   description  text stored with the snapshot; changed on an existing one when it differs
+#   vmstate      create, VMs only: save the memory too. Default: proxmox_snapshot_vmstate
+#   replace      create: delete an existing snapshot of that name and take it again.
+#                Default: proxmox_snapshot_replace
+#   start        rollback: start the guest afterwards. Default: proxmox_snapshot_start
+#   sync_time    rollback, VMs only: set the guest clock after a memory snapshot is
+#                restored. Default: the setting of the guest agent
+#   force        delete: drop the snapshot from the configuration even when removing
+#                its disk snapshots fails. Default: proxmox_snapshot_force
+proxmox_snapshot_guests: []
+
+proxmox_snapshot_vmstate: false
+proxmox_snapshot_replace: false
+proxmox_snapshot_start: false
+proxmox_snapshot_force: false
+
+# tasks_from: list
+# Guest IDs to show; empty: every guest on the node.
+proxmox_snapshot_list_vmids: []

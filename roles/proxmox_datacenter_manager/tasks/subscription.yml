@@ -1,0 +1,32 @@
+---
+- name: Read the subscription key pool
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/subscriptions/keys"
+  register: proxmox_datacenter_manager_keys
+  check_mode: false
+
+- name: Find the keys that are not in the pool
+  ansible.builtin.set_fact:
+    proxmox_datacenter_manager_keys_missing: >-
+      {{ proxmox_datacenter_manager_subscription_keys
+         | difference(proxmox_datacenter_manager_keys.json.data | map(attribute='key') | list) }}
+
+- name: Add the missing keys
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/subscriptions/keys"
+    method: POST
+    body_format: json
+    body:
+      keys: "{{ proxmox_datacenter_manager_keys_missing }}"
+  changed_when: true
+  when: proxmox_datacenter_manager_keys_missing | length > 0
+
+# A uri call is skipped in check mode, so say what it would have done. Keys are not printed.
+- name: Report the keys to add
+  ansible.builtin.debug:
+    msg: "Would add {{ proxmox_datacenter_manager_keys_missing | length }} subscription key(s)"
+  changed_when: true
+  no_log: false
+  when:
+    - ansible_check_mode
+    - proxmox_datacenter_manager_keys_missing | length > 0

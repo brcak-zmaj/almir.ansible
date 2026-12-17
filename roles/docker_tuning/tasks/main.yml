@@ -1,15 +1,9 @@
 ---
+- name: Configure the kernel
+  ansible.builtin.import_tasks: sysctl.yml
+  when: docker_tuning_sysctl | length > 0
+  tags: [docker_tuning, sysctl]
 
-- name: Configure kernel parameters (common)
-  sysctl:
-    name: "{{ item.name }}"
-    value: "{{ item.value }}"
-    state: present
-    reload: no  # Disable per-task reload
-  loop: "{{ common_sysctl_settings }}"
-  notify: reload sysctl  # Defer to handler
-  tags: [sysctl]
-
-- name: Include OS-specific tasks
-  ansible.builtin.include_tasks: "{{ ansible_os_family }}.yml"
-  when: ansible_os_family in ['RedHat', 'Debian']
+- name: Configure the Docker daemon
+  ansible.builtin.import_tasks: daemon.yml
+  tags: [docker_tuning, daemon]

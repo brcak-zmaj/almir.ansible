@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  author: Almir Zohorovic
+  description: Configure Proxmox Datacenter Manager - repositories, guest agent, time zone, remotes, users, access rules and subscription keys.
+  license: GPL-3.0-or-later
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - trixie
+  galaxy_tags:
+    - proxmox
+    - pdm
+
+dependencies: []

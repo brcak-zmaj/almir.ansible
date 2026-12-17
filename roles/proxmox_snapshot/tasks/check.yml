@@ -1,0 +1,51 @@
+---
+# Read-only: the guest of one entry (proxmox_snapshot_guest) and what the action
+# in proxmox_snapshot_action needs of it. Sets proxmox_snapshot_plan.
+- name: "Check guest {{ proxmox_snapshot_guest.vmid }}"
+  ansible.builtin.assert:
+    that: proxmox_snapshot_target.node | default('') == proxmox_snapshot_node
+    fail_msg: >-
+      Guest {{ proxmox_snapshot_guest.vmid }}
+      {{ ('is on node ' ~ proxmox_snapshot_target.node ~ '; run the task there') if proxmox_snapshot_target.node is defined else 'does not exist' }}.
+    quiet: true
+  vars:
+    proxmox_snapshot_target: "{{ proxmox_snapshot_vmlist[proxmox_snapshot_guest.vmid | string] | default({}) }}"
+
+- name: Locate the guest
+  ansible.builtin.set_fact:
+    proxmox_snapshot_type: "{{ proxmox_snapshot_vmlist[proxmox_snapshot_guest.vmid | string].type }}"
+    proxmox_snapshot_path: >-
+      /nodes/{{ proxmox_snapshot_node }}/{{ proxmox_snapshot_vmlist[proxmox_snapshot_guest.vmid | string].type }}/{{ proxmox_snapshot_guest.vmid }}/snapshot
+
+- name: "Read the snapshots of guest {{ proxmox_snapshot_guest.vmid }}"
+  ansible.builtin.command:
+    argv: [pvesh, get, "{{ proxmox_snapshot_path }}", --output-format, json]
+  register: proxmox_snapshot_found
+  changed_when: false
+  check_mode: false
+
+- name: Plan the snapshot
+  ansible.builtin.set_fact:
+    proxmox_snapshot_plan:
+      type: "{{ proxmox_snapshot_type }}"
+      path: "{{ proxmox_snapshot_path }}"
+      tool: "{{ 'qm' if proxmox_snapshot_type == 'qemu' else 'pct' }}"
+      existing: >-
+        {{ proxmox_snapshot_found.stdout | from_json | selectattr('name', 'eq', proxmox_snapshot_guest.name | string)
+           | first | default({}) }}
+      vmstate: >-
+        {{ proxmox_snapshot_type == 'qemu' and proxmox_snapshot_guest.vmstate | default(proxmox_snapshot_vmstate) | bool }}
+
+- name: Check the memory option
+  ansible.builtin.assert:
+    that: proxmox_snapshot_plan.type == 'qemu' or not proxmox_snapshot_guest.vmstate | default(false) | bool
+    fail_msg: Guest {{ proxmox_snapshot_guest.vmid }} is a container; only virtual machines can save their memory (vmstate).
+    quiet: true
+  when: proxmox_snapshot_action == 'create'
+
+- name: "Check snapshot {{ proxmox_snapshot_guest.name }}"
+  ansible.builtin.assert:
+    that: proxmox_snapshot_plan.existing | length > 0
+    fail_msg: Guest {{ proxmox_snapshot_guest.vmid }} has no snapshot {{ proxmox_snapshot_guest.name }}.
+    quiet: true
+  when: proxmox_snapshot_action == 'rollback'

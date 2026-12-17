@@ -1,0 +1,4 @@
+# {{ ansible_managed }}
+[Service]
+ExecStart=
+ExecStart=/usr/bin/nvidia_gpu_exporter --web.listen-address={{ nvidia_exporter_listen_address }}{{ ' ' ~ nvidia_exporter_extra_args if nvidia_exporter_extra_args }}

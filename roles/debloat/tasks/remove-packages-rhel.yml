@@ -1,10 +1,28 @@
 ---
-# RHEL/Fedora package removal using DNF
 
-- name: Remove packages (RHEL/Fedora)
-  become: true
+- name: Preview the removal (RHEL/Fedora)
   ansible.builtin.dnf:
     name: "{{ debloat_packages_final }}"
     state: absent
     autoremove: false
-  when: debloat_packages_final | length > 0
+    allowerasing: true
+  become: true
+  check_mode: true
+  changed_when: false
+  register: debloat_preview
+
+- name: Check the preview for unlisted packages
+  ansible.builtin.include_tasks: check-dependents.yml
+  vars:
+    # "Removed: name-epoch:version-release.arch" -> name
+    debloat_would_remove: >-
+      {{ debloat_preview.results | default([])
+         | select('match', 'Removed: ') | map('regex_replace', '^Removed: (.+)-[^-]+-[^-]+$', '\1') | list }}
+
+- name: Remove packages (RHEL/Fedora)
+  ansible.builtin.dnf:
+    name: "{{ debloat_packages_final }}"
+    state: absent
+    autoremove: false
+    allowerasing: true
+  become: true

@@ -7,6 +7,16 @@ group: "{{ user }}"
 home_dir: "/home/{{ user }}"
 user_pub_ssh: "{{ lookup('env', 'ALMIR_SSH_PUB_KEY') }}"
 
+## GNOME visual preferences -------------------------------------------------
+# Accent color for GNOME shell. Valid values: blue, teal, green, yellow, orange,
+# red, pink, purple, slate, sand (GNOME 44+)
+gnome_accent_color: "blue"
+
+## Git global config ---------------------------------------------------------
+git_user_name: "Almir Zohorovic"
+git_default_branch: "main"
+git_push_default: "current"
+
 ## Wallpaper
 wallpaper_src: "wallpaper.png"      # File in files/ directory
 wallpaper_dest: "{{ home_dir }}"    # Where to copy it

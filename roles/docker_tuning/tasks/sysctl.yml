@@ -1,0 +1,17 @@
+---
+- name: Load the connection tracking module
+  community.general.modprobe:
+    name: nf_conntrack
+    persistent: present
+  become: true
+  when: "'net.netfilter.nf_conntrack_max' in docker_tuning_sysctl"
+
+- name: Write the kernel settings
+  ansible.builtin.template:
+    src: sysctl.conf.j2
+    dest: /etc/sysctl.d/99-docker.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Apply kernel settings

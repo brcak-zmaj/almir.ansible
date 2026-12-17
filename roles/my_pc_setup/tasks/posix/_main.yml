@@ -1,5 +1,9 @@
 ---
 
+- name: Configure git global identity
+  ansible.builtin.include_tasks: git_config.yml
+  tags: [git, posix]
+
 - name: Include fstab Entries
   ansible.builtin.include_tasks: fstab.yml
   when: fstab is defined and fstab == true

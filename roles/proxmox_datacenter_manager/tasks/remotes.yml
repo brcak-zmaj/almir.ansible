@@ -1,0 +1,55 @@
+---
+- name: Check the remote entries
+  ansible.builtin.assert:
+    that:
+      - item.id is match('^[A-Za-z0-9_][A-Za-z0-9._-]+$')
+      - item.type | default('pve') in ['pve', 'pbs']
+      - item.state | default('present') in ['present', 'absent']
+      - >-
+        item.state | default('present') == 'absent'
+        or (item.nodes | default([]) | length > 0 and item.authid is defined and item.secret is defined)
+    fail_msg: >-
+      Each remote needs an id; unless it is state: absent it also needs nodes,
+      authid and secret, and type must be pve or pbs.
+    quiet: true
+  loop: "{{ proxmox_datacenter_manager_remotes }}"
+  loop_control:
+    label: "{{ item.id | default('?') }}"
+  no_log: false
+
+- name: Read the remotes
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/remotes/remote"
+  register: proxmox_datacenter_manager_remotes_current
+  check_mode: false
+
+- name: Work on each listed remote
+  ansible.builtin.include_tasks: remote.yml
+  loop: "{{ proxmox_datacenter_manager_remotes }}"
+  loop_control:
+    loop_var: proxmox_datacenter_manager_remote
+    label: "{{ proxmox_datacenter_manager_remote.id }}"
+
+- name: Find the remotes that are not listed
+  ansible.builtin.set_fact:
+    proxmox_datacenter_manager_remotes_unlisted: >-
+      {{ proxmox_datacenter_manager_remotes_current.json.data | map(attribute='id')
+         | difference(proxmox_datacenter_manager_remotes | map(attribute='id')) | list
+         if proxmox_datacenter_manager_remotes_prune | bool else [] }}
+
+- name: Remove the remotes that are not listed
+  ansible.builtin.uri:
+    url: >-
+      {{ proxmox_datacenter_manager_api }}/remotes/remote/{{ item }}{{
+      '?delete-token=true' if proxmox_datacenter_manager_remotes_delete_token | bool else '' }}
+    method: DELETE
+  loop: "{{ proxmox_datacenter_manager_remotes_unlisted }}"
+  changed_when: true
+
+- name: Report the remotes to remove
+  ansible.builtin.debug:
+    msg: "Would remove the remote {{ item }}"
+  loop: "{{ proxmox_datacenter_manager_remotes_unlisted }}"
+  changed_when: true
+  no_log: false
+  when: ansible_check_mode

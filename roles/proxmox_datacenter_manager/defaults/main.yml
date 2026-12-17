@@ -1,0 +1,68 @@
+---
+# Configures a Proxmox Datacenter Manager (PDM): the host itself, then what it
+# manages through its API.
+
+# ---- Repositories ----------------------------------------------------------
+# Exactly one is used; the files of the other two are removed.
+#   enterprise       needs a subscription (the installer's default)
+#   no-subscription  free
+#   test             newest packages, not for production
+proxmox_datacenter_manager_repository: no-subscription
+proxmox_datacenter_manager_repo_mirror: http://download.proxmox.com/debian/pdm
+proxmox_datacenter_manager_repo_enterprise_mirror: https://enterprise.proxmox.com/debian/pdm
+proxmox_datacenter_manager_repo_suite: "{{ ansible_facts['distribution_release'] }}"
+proxmox_datacenter_manager_repo_signed_by: /usr/share/keyrings/proxmox-archive-keyring.gpg
+
+# ---- Guest agent -----------------------------------------------------------
+# Installs qemu-guest-agent when the PDM is a virtual machine. The hypervisor
+# also needs the agent switched on in the VM's options.
+proxmox_datacenter_manager_guest_agent: true
+
+# ---- API access ------------------------------------------------------------
+# The time zone, remotes, users, access rules and subscription keys below are set
+# through the PDM's REST API, from the PDM host itself. The role does not create
+# this token: make it once (see README, "API token") and pass it in, for example
+#   proxmox_datacenter_manager_api_token: "{{ lookup('ansible.builtin.env', 'PDM_API_TOKEN') }}"
+# Form: user@realm!tokenname:secret
+proxmox_datacenter_manager_api_token: ""
+proxmox_datacenter_manager_api_url: https://localhost:8443
+# true hides the output of API tasks (the token is in their request). Set false to debug.
+proxmox_datacenter_manager_no_log: true
+
+# ---- Time zone -------------------------------------------------------------
+# For example Europe/Berlin. Empty = leave as it is.
+proxmox_datacenter_manager_timezone: ""
+
+# ---- Remotes (the hosts the PDM manages) -----------------------------------
+# - id: site-a                   # name in the PDM
+#   type: pve                    # pve (default) or pbs
+#   nodes:                       # every node of a cluster, or the one host
+#     - {hostname: 192.0.2.11, fingerprint: "AA:BB:...:FF"}
+#   authid: root@pam             # with create_token: a login; without: an API token id (user@realm!name)
+#   secret: "{{ lookup('ansible.builtin.env', 'REMOTE_ROOT_PASSWORD') }}"   # that login's password, or the token secret
+#   create_token: pdm            # optional: the PDM makes this API token on the host and keeps only the token
+#   disable: false               # optional
+#   state: present               # or absent
+# The secret is only used when the remote is added; an existing remote is not changed by a new secret.
+proxmox_datacenter_manager_remotes: []
+# true removes remotes that are not listed above.
+proxmox_datacenter_manager_remotes_prune: false
+# true also deletes the API token the PDM made on a remote (see create_token) when the
+# remote is removed, by state: absent or by prune. false leaves that token on the remote.
+proxmox_datacenter_manager_remotes_delete_token: false
+# true reads the certificate fingerprint from a node that has none in its entry
+# (trust on first use). false: a node without a fingerprint must have a certificate the PDM trusts.
+proxmox_datacenter_manager_remote_discover_fingerprints: false
+
+# ---- Users and access rules ------------------------------------------------
+# - {userid: ops@pdm, comment: Operators, email: ops@example.com, enable: true, password: "{{ lookup('ansible.builtin.env', 'OPS_PW') }}", state: present}
+# Passwords can be set for the pdm realm only, and only when the user is created.
+proxmox_datacenter_manager_users: []
+# - {path: /, role: Administrator, user: ops@pdm}        # or token: user@realm!name
+#   propagate: true                                     # default
+#   state: present                                      # or absent
+proxmox_datacenter_manager_acls: []
+
+# ---- Subscription keys -----------------------------------------------------
+# Keys to have in the PDM's key pool. Missing keys are added; none is removed.
+proxmox_datacenter_manager_subscription_keys: []

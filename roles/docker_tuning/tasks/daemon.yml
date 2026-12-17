@@ -1,0 +1,109 @@
+---
+- name: Check for Docker from a snap
+  ansible.builtin.stat:
+    path: /snap/bin/docker
+  register: docker_tuning_snap
+
+- name: Stop on snap installs
+  ansible.builtin.assert:
+    that: not docker_tuning_snap.stat.exists
+    fail_msg: >-
+      Docker from a snap keeps its settings elsewhere and is not supported.
+      Install Docker Engine from your distribution or from Docker.
+    quiet: true
+
+- name: Check for the Docker daemon
+  ansible.builtin.command: dockerd --version
+  register: docker_tuning_dockerd
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Read the service states
+  ansible.builtin.service_facts:
+
+# Fedora and others pass settings as flags; repeating one in daemon.json stops Docker from starting
+- name: Read the flags dockerd is started with
+  ansible.builtin.shell: |
+    set -o pipefail
+    pid=$(systemctl show -p MainPID --value docker.service)
+    if [ "${pid:-0}" -gt 0 ]; then
+      tr '\0' ' ' < "/proc/$pid/cmdline"
+    else
+      { systemctl cat docker.service; cat /etc/sysconfig/docker; } 2>/dev/null | grep -v '^[[:space:]]*#'
+    fi
+    true
+  args:
+    executable: /bin/bash
+  register: docker_tuning_flags
+  become: true
+  changed_when: false
+  check_mode: false
+
+- name: Check for Swarm mode
+  ansible.builtin.command: docker info --format '{% raw %}{{.Swarm.LocalNodeState}}{% endraw %}'
+  register: docker_tuning_swarm
+  become: true
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Read the current daemon.json
+  ansible.builtin.stat:
+    path: /etc/docker/daemon.json
+  register: docker_tuning_file
+
+- name: Load the current daemon.json
+  ansible.builtin.slurp:
+    src: /etc/docker/daemon.json
+  register: docker_tuning_slurp
+  become: true
+  when: docker_tuning_file.stat.exists
+
+- name: Merge the settings
+  ansible.builtin.set_fact:
+    docker_tuning_current: "{{ current }}"
+    docker_tuning_desired: >-
+      {{ current
+         | combine(logging if docker_tuning_log_driver and '--log-driver' not in flags else {})
+         | combine({'live-restore': true} if live_restore else {})
+         | combine(docker_tuning_daemon_options) }}
+  vars:
+    current: >-
+      {{ (docker_tuning_slurp.content | b64decode | trim or '{}') | from_json
+         if docker_tuning_file.stat.exists else {} }}
+    flags: "{{ docker_tuning_flags.stdout }}"
+    logging:
+      log-driver: "{{ docker_tuning_log_driver }}"
+      log-opts: "{{ docker_tuning_log_options }}"
+    live_restore: >-
+      {{ docker_tuning_live_restore and '--live-restore' not in flags
+         and docker_tuning_swarm.stdout | default('') != 'active' }}
+
+- name: Report settings left to dockerd's flags
+  ansible.builtin.debug:
+    msg: "Docker is started with --log-driver, so logging is left to that flag."
+  when: docker_tuning_log_driver and '--log-driver' in docker_tuning_flags.stdout
+
+- name: Write daemon.json
+  when: docker_tuning_desired != docker_tuning_current
+  become: true
+  block:
+    - name: Create /etc/docker
+      ansible.builtin.file:
+        path: /etc/docker
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Write the new daemon.json
+      ansible.builtin.copy:
+        content: "{{ docker_tuning_desired | to_nice_json(indent=2) }}\n"
+        dest: /etc/docker/daemon.json
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+        validate: "{{ 'dockerd --validate --config-file %s' if docker_tuning_dockerd.rc == 0 else omit }}"
+      notify: Restart Docker

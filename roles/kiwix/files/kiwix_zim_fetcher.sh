@@ -19,6 +19,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEFAULT_DOWNLOAD_DIR="${SCRIPT_DIR}/zim_files"
 DEFAULT_URL_FILE="${SCRIPT_DIR}/zim_files/zim_urls.txt"
 KIWIX_BASE_URL="https://download.kiwix.org/zim"
+# The category index is only served by the load balancer
+KIWIX_INDEX_URL="https://lb.download.kiwix.org/zim"
 
 # === Global State ===
 declare -a SELECTED_CATEGORIES=()
@@ -66,8 +68,8 @@ format_file_size() {
 
 # === Network Functions ===
 fetch_categories() {
-    log_info "Fetching categories from ${KIWIX_BASE_URL}..."
-    curl -s "${KIWIX_BASE_URL}/" | \
+    log_info "Fetching categories from ${KIWIX_INDEX_URL}..."
+    curl -sfL "${KIWIX_INDEX_URL}/" | \
         grep -oP 'href="([^"]+)/"' | \
         sed 's/href="//;s/\/"//' | \
         grep -vE '^(Parent|README|\.\.?|index|\.html?|http|https)$' | \
@@ -79,16 +81,16 @@ fetch_categories() {
 # Quick count of files in a category (returns count)
 count_category_files() {
     local category=$1
-    curl -s "${KIWIX_BASE_URL}/${category}/" 2>/dev/null | grep -c '\.zim"' || echo "0"
+    curl -sfL "${KIWIX_BASE_URL}/${category}/" 2>/dev/null | grep -c '\.zim"' || true
 }
 
 # Get unique language prefixes from a category
 get_category_languages() {
     local category=$1
-    curl -s "${KIWIX_BASE_URL}/${category}/" 2>/dev/null | \
+    curl -sfL "${KIWIX_BASE_URL}/${category}/" 2>/dev/null | \
         grep -oP 'href="[^"]+\.zim"' | \
         sed 's/href="//;s/"//' | \
-        sed -n 's/^[^_]*_\([a-z]\{2,3\}\)_.*/\1/p' | \
+        sed -nE 's/^[^_]*_([a-z]{2,3}(-[a-z]+)*)_.*/\1/p' | \
         sort -u
 }
 
@@ -98,13 +100,13 @@ fetch_zim_files_with_sizes() {
     
     log_debug "Fetching ZIM files from: ${category}"
     
-    curl -s "${KIWIX_BASE_URL}/${category}/" | grep '\.zim' | while IFS= read -r line; do
+    curl -sfL "${KIWIX_BASE_URL}/${category}/" | grep '\.zim' | while IFS= read -r line; do
         local filename=$(echo "$line" | grep -oP 'href="([^"]+\.zim)"' | sed 's/href="//;s/"//')
         [[ -z "$filename" ]] && continue
         
         # Apply language filter if specified
         if [[ -n "$lang_filter" ]]; then
-            local file_lang=$(echo "$filename" | sed -n 's/^[^_]*_\([a-z]\{2,3\}\)_.*/\1/p')
+            local file_lang=$(echo "$filename" | sed -nE 's/^[^_]*_([a-z]{2,3}(-[a-z]+)*)_.*/\1/p')
             [[ "$file_lang" != "$lang_filter" ]] && continue
         fi
         
@@ -130,8 +132,7 @@ fetch_zim_files_with_sizes() {
 
 check_url_exists() {
     local url=$1
-    local http_code=$(curl -s -o /dev/null -w "%{http_code}" --head --max-time 10 "$url" 2>/dev/null)
-    [[ "$http_code" =~ ^(200|301|302|303|307|308)$ ]]
+    curl -sfIL -o /dev/null --max-time 30 "$url" 2>/dev/null
 }
 
 # === File Parsing Functions ===
@@ -141,25 +142,20 @@ parse_filename() {
     
     local date="" variant="" lang=""
     
-    # Extract date (YYYY-MM at end)
-    if [[ $basename =~ ([0-9]{4}-[0-9]{2})$ ]]; then
+    # Date at the end, sometimes with a letter: 2026-07 or 2026-07a
+    if [[ $basename =~ ([0-9]{4}-[0-9]{2}[a-z]?)$ ]]; then
         date="${BASH_REMATCH[1]}"
         basename="${basename%_${date}}"
     fi
     
-    # Extract variant
-    if [[ $basename =~ _nopic$ ]]; then
-        variant="nopic"
-        basename="${basename%_nopic}"
-    elif [[ $basename =~ _maxi$ ]]; then
-        variant="maxi"
-        basename="${basename%_maxi}"
+    if [[ $basename =~ _(nopic|maxi|mini)$ ]]; then
+        variant="${BASH_REMATCH[1]}"
     fi
     
-    # Extract language (2-3 letter code at end)
-    if [[ $basename =~ _([a-z]{2,3})(_all)?$ ]]; then
-        lang="${BASH_REMATCH[1]}"
-    fi
+    # Language is the second field: name_LANG_...
+    local field
+    IFS=_ read -r _ field _ <<< "$basename"
+    [[ "$field" =~ ^[a-z]{2,3}(-[a-z]+)*$ ]] && lang="$field"
     
     echo "${lang}|${date}|${variant}"
 }
@@ -257,7 +253,7 @@ select_categories() {
     done
     
     # Remove duplicates
-    IFS=$'\n' selected_indices=($(printf "%s\n" "${selected_indices[@]}" | sort -un))
+    mapfile -t selected_indices < <(printf "%s\n" "${selected_indices[@]}" | sed '/^$/d' | sort -un)
     
     SELECTED_CATEGORIES=()
     for idx in "${selected_indices[@]}"; do
@@ -428,7 +424,7 @@ get_file_type_preferences() {
     clear_screen
     log_info "=== File Type Selection ==="
     echo ""
-    log_info "Available: all, maxi, nopic"
+    log_info "Available: all, maxi, nopic, mini"
     echo ""
     read -p "File types [maxi]: " input
     input=${input:-maxi}
@@ -539,7 +535,7 @@ import_previous_urls() {
     [[ ! -f "$url_file" ]] && return 1
     
     local -a imported=()
-    while IFS= read -r url; do
+    while IFS= read -r url || [[ -n "$url" ]]; do
         # Skip empty lines and comments
         [[ -z "$url" || "$url" == \#* ]] && continue
         [[ "$url" =~ ^https?:// ]] && imported+=("$url")
@@ -561,7 +557,7 @@ interactive_menu() {
     
     # Check existing file
     if [[ -f "$URL_FILE" ]]; then
-        local line_count=$(wc -l < "$URL_FILE" 2>/dev/null || echo "0")
+        local line_count=$(grep -cE '^https?://' "$URL_FILE" || true)
         if [[ $line_count -gt 0 ]]; then
             log_info "Existing file found: ${URL_FILE} (${line_count} URLs)"
             echo ""
@@ -606,7 +602,8 @@ main() {
     
     # Fetch categories
     local categories_output=$(fetch_categories)
-    local -a category_array=($categories_output)
+    local -a category_array=()
+    [[ -n "$categories_output" ]] && mapfile -t category_array <<< "$categories_output"
     
     if [[ ${#category_array[@]} -eq 0 ]]; then
         log_error "No categories found!"
@@ -712,13 +709,33 @@ main() {
         done
     fi
     
+    # With "latest only", an imported URL gives way to the newer version of the same file
+    local -a replaced=()
+    if [[ "$SELECT_LATEST_ONLY" == "true" ]]; then
+        for category in "${!categorized_urls[@]}"; do
+            local -a combined=() latest=()
+            mapfile -t combined <<< "${categorized_urls[$category]}"
+            mapfile -t latest < <(get_latest_files "${combined[@]}" | sort)
+            for url in "${combined[@]}"; do
+                grep -qxF "$url" <<< "$(printf '%s\n' "${latest[@]}")" || replaced+=("$(basename "$url")")
+            done
+            categorized_urls["$category"]=$(printf '%s\n' "${latest[@]}")
+        done
+    fi
+
+    if [[ ${#categorized_urls[@]} -eq 0 ]]; then
+        log_warn "Nothing selected, ${URL_FILE} was not changed"
+        return
+    fi
+
     # Write output with category headers
     local temp_file="${URL_FILE}.tmp"
     local total=0
-    > "$temp_file"
+    : > "$temp_file"
     
     # Get sorted list of categories
-    local -a sorted_categories=($(printf '%s\n' "${!categorized_urls[@]}" | sort))
+    local -a sorted_categories=()
+    mapfile -t sorted_categories < <(printf '%s\n' "${!categorized_urls[@]}" | sort)
     
     for category in "${sorted_categories[@]}"; do
         local urls="${categorized_urls[$category]}"
@@ -736,76 +753,16 @@ main() {
     
     # Remove leading empty line
     sed -i '1{/^$/d}' "$temp_file"
-    
-    log_info "Total URLs: ${total}"
-    
-    # Handle file replacement
-    if [[ -f "$URL_FILE" && "$IMPORT_PREVIOUS" == "true" ]]; then
-        # Check for newer versions
-        local -a replacements=()
-        declare -A old_map
-        
-        # Read old URLs, skipping comments and empty lines
-        while IFS= read -r old_url; do
-            [[ -z "$old_url" || "$old_url" == \#* ]] && continue
-            old_map["$(basename "$old_url")"]="$old_url"
-        done < "$URL_FILE"
-        
-        # Check all new URLs against old ones
-        for category in "${!categorized_urls[@]}"; do
-            local urls="${categorized_urls[$category]}"
-            while IFS= read -r new_url; do
-                [[ -z "$new_url" ]] && continue
-                local new_file=$(basename "$new_url")
-                local old_url="${old_map[$new_file]:-}"
-                
-                if [[ -n "$old_url" && "$old_url" != "$new_url" ]]; then
-                    local old_date=$(echo "$old_url" | grep -oP '[0-9]{4}-[0-9]{2}' | tail -1)
-                    local new_date=$(echo "$new_url" | grep -oP '[0-9]{4}-[0-9]{2}' | tail -1)
-                    
-                    [[ -n "$old_date" && -n "$new_date" && "$new_date" > "$old_date" ]] && \
-                        replacements+=("${old_date} → ${new_date}: $new_file")
-                fi
-            done <<< "$urls"
-        done
-        
-        if [[ ${#replacements[@]} -gt 0 ]]; then
-            clear_screen
-            log_info "=== Updates Found ==="
-            echo ""
-            log_info "${#replacements[@]} newer version(s):"
-            for r in "${replacements[@]}"; do
-                echo "  $r" >&2
-            done
-            echo ""
-            log_info "  a) Replace old file"
-            log_info "  b) Keep both (new name)"
-            log_info "  c) Cancel"
-            echo ""
-            read -p "Choice [a]: " replace_choice
-            
-            case "${replace_choice:-a}" in
-                b)
-                    local new_name="${URL_FILE}.new.$(date +%Y%m%d_%H%M%S)"
-                    mv "$temp_file" "$new_name"
-                    log_info "Saved as: ${new_name}"
-                    return
-                    ;;
-                c)
-                    rm -f "$temp_file"
-                    log_info "Cancelled"
-                    return
-                    ;;
-            esac
-        fi
-    fi
-    
     mv "$temp_file" "$URL_FILE"
-    log_info "Saved: ${URL_FILE}"
     
-    # Download if requested
+    if [[ ${#replaced[@]} -gt 0 ]]; then
+        log_info "Replaced ${#replaced[@]} older version(s):"
+        printf '    - %s\n' "${replaced[@]}" >&2
+    fi
+    log_info "Saved ${total} URLs: ${URL_FILE}"
+    
     if [[ "$ACTION_CHOICE" == "b" ]]; then
-        log_info "To download: ./kiwix_zim_downloader.sh ${URL_FILE} ${DOWNLOAD_DIR}"
+        "${SCRIPT_DIR}/kiwix_zim_sync.sh" download -u "$URL_FILE" -p "$DOWNLOAD_DIR"
     fi
 }
 

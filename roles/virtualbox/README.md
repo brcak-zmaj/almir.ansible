@@ -1,64 +1,59 @@
-<img src="https://raw.githubusercontent.com/geerlingguy/mac-dev-playbook/master/files/Mac-Dev-Playbook-Logo.png" width="250" height="156" alt="Playbook Logo" /> <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Virtualbox_logo.png" width="250" height="156" alt="Virtualbox Logo" />
+# Ansible role: virtualbox
 
+Installs the current VirtualBox from Oracle's repository, with the headers for
+the running kernel, and builds and loads the kernel module.
 
+## Example
 
-## Ansible role - VirtualBox
+```yaml
+- hosts: workstations
+  become: true
+  roles:
+    - role: brcak_zmaj.almir_ansible.virtualbox
+      vars:
+        virtualbox_users: [alice]
+```
 
-This ansible role will Install virtualbox on targets
+## Variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `virtualbox_version` | `""` | Release series such as `7.2`; empty: the newest one |
+| `virtualbox_users` | `[]` | Users added to `vboxusers`, which USB devices need |
+
+Each run updates VirtualBox to the newest release of its series. On RHEL
+family 10 the role also enables EPEL, for a library VirtualBox needs.
+
+## Fedora releases Oracle does not cover yet
+
+Oracle publishes its repository for a new Fedora some time after the release.
+Until then the role installs RPM Fusion's `VirtualBox` package, which enables
+the RPM Fusion free repository on that host, and keeps using it on later runs.
+
+## Kernel notes
+
+* **Secure Boot:** the module has to be signed. If it does not load, the role
+  stops and says so; enroll a signing key (MOK) or turn Secure Boot off.
+* **KVM:** kernels 6.12 to 6.15, and RHEL family kernels with the same change,
+  let KVM claim the CPU's virtualization support at boot, so VirtualBox cannot
+  start VMs. The role turns that off (`kvm.enable_virt_at_load=0`); reboot
+  after the first run. Newer kernels need nothing.
+* **After a kernel update:** VirtualBox rebuilds its modules at boot. If one is
+  missing after the reboot, run the role again.
+* **A newer kernel:** on Debian, Ubuntu and Fedora hosts using RPM Fusion, the
+  packages that follow kernel updates also install the newest kernel if the host
+  is behind. Reboot after that.
+
+## Upgrading from the earlier role
+
+The `virtualbox: true` switch and the `virtual_box_*` variables are gone. The
+old repository entry is removed.
 
 ## Requirements
 
-- Ansible 2.13+
+x86_64 with Debian 12 or newer, Ubuntu 22.04 or newer, RHEL family 9 or newer,
+or Fedora. Needs `community.general`.
 
-## Role Variables
+## Tags
 
-| Variable Name         | Description                                                          | Default Value                                                       |
-|-----------------------|----------------------------------------------------------------------|---------------------------------------------------------------------|
-| `virtual_box_key_url`  | Contains variable for virtualbox asc key.                           | `https://www.virtualbox.org/download/oracle_vbox_2016.asc` |
-| `virtual_box_repo`      | Virtualbox Repository. | `deb https://download.virtualbox.org/virtualbox/debian buster contrib` |
-| `virtualbox_packages`      | Virtualbox packages.    | `virtualbox, virtualbox-dkms,...` |
-
-
-## Dependencies
-
-No Dependencies
-
-
-## Installation
-
-This role is part of the `brcak_zmaj.almir_ansible` collection. Install the collection:
-
-```bash
-ansible-galaxy collection install brcak_zmaj.almir_ansible
-```
-## Playbook
-
-```yaml
-- name: Install VirtualBox
-  hosts: all
-  become: true
-  vars:
-
-  roles:
-    - role: brcak_zmaj.almir_ansible.virtualbox
-```
-
-## License
-
-GPL-3.0-or-later
-
-## Author Information
-
-> Note: I am providing code in the repository to you under an open source license. Because this is my personal repository, the license you receive to my code is from me and not my employer.
-
-This role is maintained as part of the `brcak_zmaj.almir_ansible` collection.
-- Almir Zohorovic
-
-## Support
-
-For issues, questions, or contributions, please use the [GitHub Issues](https://github.com/brcak-zmaj/almir.ansible/issues) page.
-
-
-## Stats
-
-![Alt](https://repobeats.axiom.co/api/embed/7a7fe37d43ef2cab7bdbc23ba8c5cfe3cfbdf832.svg "Repobeats analytics image")
+`virtualbox`.

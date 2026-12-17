@@ -1,0 +1,6 @@
+---
+- name: Delete the snapshots
+  ansible.builtin.import_tasks: run.yml
+  vars:
+    proxmox_snapshot_action: delete
+  tags: [proxmox_snapshot]

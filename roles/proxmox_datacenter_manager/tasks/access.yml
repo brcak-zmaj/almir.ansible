@@ -1,0 +1,165 @@
+---
+- name: Check the user entries
+  ansible.builtin.assert:
+    that:
+      - item.userid is match('^[^@]+@[^@]+$')
+      - item.userid != 'root@pam' or item.state | default('present') != 'absent'
+      - item.password is not defined or item.userid.split('@')[1] == 'pdm'
+    fail_msg: "User IDs look like name@realm, root@pam cannot be removed, and passwords can only be set in the pdm realm."
+    quiet: true
+  loop: "{{ proxmox_datacenter_manager_users }}"
+  loop_control:
+    label: "{{ item.userid | default('?') }}"
+  no_log: false
+
+- name: Check the access rules
+  ansible.builtin.assert:
+    that:
+      - item.path is defined
+      - item.role is defined
+      - item | dict2items | selectattr('key', 'in', ['user', 'token', 'group']) | list | length == 1
+    fail_msg: "Each access rule needs path, role and exactly one of user, token or group."
+    quiet: true
+  loop: "{{ proxmox_datacenter_manager_acls }}"
+  loop_control:
+    label: "{{ item.path | default('?') }}"
+  no_log: false
+
+- name: Read the users and access rules
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/access/{{ item }}"
+  loop: [users, acl]
+  register: proxmox_datacenter_manager_access_now
+  check_mode: false
+
+# An access rule is identified by its path, role and user, token or group.
+# check mode skips the calls below, so the lists they work from are built here.
+- name: Work out what to change
+  ansible.builtin.set_fact:
+    proxmox_datacenter_manager_users_to_create: "{{ users_create | from_json }}"
+    proxmox_datacenter_manager_users_to_update: "{{ users_update | from_json }}"
+    proxmox_datacenter_manager_users_to_remove: "{{ users_remove | from_json }}"
+    proxmox_datacenter_manager_acls_to_add: "{{ acls_add | from_json }}"
+    proxmox_datacenter_manager_acls_to_remove: "{{ acls_remove | from_json }}"
+  vars:
+    users_now: "{{ proxmox_datacenter_manager_access_now.results[0].json.data }}"
+    acl_now: "{{ proxmox_datacenter_manager_access_now.results[1].json.data }}"
+    users_create: >-
+      {% set out = [] %}{% for u in proxmox_datacenter_manager_users
+      if u.state | default('present') == 'present' and u.userid not in users_now | map(attribute='userid') %}
+      {% set _ = out.append(u) %}{% endfor %}{{ out | to_json }}
+    users_update: >-
+      {% set out = [] %}{% for u in proxmox_datacenter_manager_users
+      if u.state | default('present') == 'present' and u.userid in users_now | map(attribute='userid') %}
+      {% set n = users_now | selectattr('userid', 'equalto', u.userid) | first %}
+      {% if (u.comment is defined and u.comment != n.comment | default(''))
+         or (u.email is defined and u.email != n.email | default(''))
+         or (u.enable is defined and u.enable | bool != n.enable | default(true) | bool) %}
+      {% set _ = out.append(u) %}{% endif %}{% endfor %}{{ out | to_json }}
+    users_remove: >-
+      {% set out = [] %}{% for u in proxmox_datacenter_manager_users
+      if u.state | default('present') == 'absent' and u.userid in users_now | map(attribute='userid') %}
+      {% set _ = out.append(u) %}{% endfor %}{{ out | to_json }}
+    acls_add: >-
+      {% set out = [] %}{% for a in proxmox_datacenter_manager_acls if a.state | default('present') == 'present'
+      and (a.path ~ '|' ~ a.role ~ '|' ~ (a.user | default(a.token | default(a.group)))) not in acl_keys %}
+      {% set _ = out.append(a) %}{% endfor %}{{ out | to_json }}
+    acls_remove: >-
+      {% set out = [] %}{% for a in proxmox_datacenter_manager_acls if a.state | default('present') == 'absent'
+      and (a.path ~ '|' ~ a.role ~ '|' ~ (a.user | default(a.token | default(a.group)))) in acl_keys %}
+      {% set _ = out.append(a) %}{% endfor %}{{ out | to_json }}
+    acl_keys: >-
+      {{ acl_now | map(attribute='path')
+         | zip(acl_now | map(attribute='roleid'), acl_now | map(attribute='ugid'))
+         | map('join', '|') | list }}
+
+# Rules are removed before the users they name, and added after them.
+- name: Remove access rules
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/access/acl"
+    method: PUT
+    body_format: json
+    body: >-
+      {{ {'path': item.path, 'role': item.role, 'delete': true}
+         | combine({'group': item.group} if item.group is defined else {'auth-id': item.user | default(item.token)}) }}
+  loop: "{{ proxmox_datacenter_manager_acls_to_remove }}"
+  loop_control:
+    label: "{{ item.path }} {{ item.role }}"
+  changed_when: true
+
+- name: Remove users
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/access/users/{{ item.userid }}"
+    method: DELETE
+  loop: "{{ proxmox_datacenter_manager_users_to_remove }}"
+  loop_control:
+    label: "{{ item.userid }}"
+  changed_when: true
+
+- name: Create users
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/access/users"
+    method: POST
+    body_format: json
+    body: >-
+      {{ {'userid': item.userid}
+         | combine(item | dict2items | selectattr('key', 'in', ['comment', 'email', 'enable', 'password']) | items2dict) }}
+  loop: "{{ proxmox_datacenter_manager_users_to_create }}"
+  loop_control:
+    label: "{{ item.userid }}"
+  register: proxmox_datacenter_manager_users_created
+  failed_when: false
+  changed_when: item.status | default(0) == 200
+
+# The call above is hidden by no_log (it carries the password), so its error is shown here.
+- name: Check that the users were created
+  ansible.builtin.assert:
+    that: item is skipped or item.status == 200
+    fail_msg: "The Datacenter Manager did not create {{ item.item.userid }}: {{ item.msg | default('') }} {{ item.content | default('') }}"
+    quiet: true
+  loop: "{{ proxmox_datacenter_manager_users_created.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.userid | default('') }}"
+  no_log: false
+
+- name: Update users
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/access/users/{{ item.userid }}"
+    method: PUT
+    body_format: json
+    body: "{{ item | dict2items | selectattr('key', 'in', ['comment', 'email', 'enable']) | items2dict }}"
+  loop: "{{ proxmox_datacenter_manager_users_to_update }}"
+  loop_control:
+    label: "{{ item.userid }}"
+  changed_when: true
+
+- name: Add access rules
+  ansible.builtin.uri:
+    url: "{{ proxmox_datacenter_manager_api }}/access/acl"
+    method: PUT
+    body_format: json
+    body: >-
+      {{ {'path': item.path, 'role': item.role, 'propagate': item.propagate | default(true) | bool}
+         | combine({'group': item.group} if item.group is defined else {'auth-id': item.user | default(item.token)}) }}
+  loop: "{{ proxmox_datacenter_manager_acls_to_add }}"
+  loop_control:
+    label: "{{ item.path }} {{ item.role }}"
+  changed_when: true
+
+# A uri call is skipped in check mode, so say what it would have done.
+- name: Report the user and access changes
+  ansible.builtin.debug:
+    msg: >-
+      Would remove {{ proxmox_datacenter_manager_acls_to_remove | length }} access rule(s) and
+      {{ proxmox_datacenter_manager_users_to_remove | length }} user(s), create
+      {{ proxmox_datacenter_manager_users_to_create | length }}, update
+      {{ proxmox_datacenter_manager_users_to_update | length }} and add
+      {{ proxmox_datacenter_manager_acls_to_add | length }} access rule(s)
+  changed_when: true
+  no_log: false
+  when:
+    - ansible_check_mode
+    - >-
+      (proxmox_datacenter_manager_acls_to_remove + proxmox_datacenter_manager_users_to_remove
+       + proxmox_datacenter_manager_users_to_create + proxmox_datacenter_manager_users_to_update
+       + proxmox_datacenter_manager_acls_to_add) | length > 0

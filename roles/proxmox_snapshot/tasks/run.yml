@@ -1,0 +1,38 @@
+---
+# One action, proxmox_snapshot_action, on every entry of proxmox_snapshot_guests.
+- name: Check the snapshot entries
+  ansible.builtin.assert:
+    that:
+      - proxmox_snapshot_guests | rejectattr('vmid', 'defined') | list | length == 0
+      - proxmox_snapshot_guests | rejectattr('name', 'defined') | list | length == 0
+      - proxmox_snapshot_guests | map(attribute='name') | map('string') | reject('match', '^[A-Za-z][A-Za-z0-9_-]{1,39}$') | list | length == 0
+      - proxmox_snapshot_guests | map('list') | flatten | unique | difference(proxmox_snapshot_entry_keys) | length == 0
+    fail_msg: >-
+      Each proxmox_snapshot_guests entry needs a vmid and a name (a letter, then
+      letters, digits, _ or -; 2 to 40 characters), and only these keys:
+      {{ proxmox_snapshot_entry_keys | join(', ') }}. Entries: {{ proxmox_snapshot_guests }}
+    quiet: true
+
+- name: Read the guests of the cluster
+  ansible.builtin.import_tasks: node.yml
+  when: proxmox_snapshot_guests | length > 0
+
+- name: Check every guest before changing any
+  ansible.builtin.include_tasks:
+    file: check.yml
+    apply:
+      tags: [proxmox_snapshot]
+  loop: "{{ proxmox_snapshot_guests }}"
+  loop_control:
+    loop_var: proxmox_snapshot_guest
+    label: "{{ proxmox_snapshot_guest.vmid }}@{{ proxmox_snapshot_guest.name }}"
+
+- name: Act on each snapshot
+  ansible.builtin.include_tasks:
+    file: guest.yml
+    apply:
+      tags: [proxmox_snapshot]
+  loop: "{{ proxmox_snapshot_guests }}"
+  loop_control:
+    loop_var: proxmox_snapshot_guest
+    label: "{{ proxmox_snapshot_guest.vmid }}@{{ proxmox_snapshot_guest.name }}"

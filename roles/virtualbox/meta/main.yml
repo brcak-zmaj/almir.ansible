@@ -1,8 +1,29 @@
 ---
 galaxy_info:
   author: Almir Zohorovic
-  description: Install VirtualBox.
+  description: Install the current VirtualBox and build its kernel modules.
   license: GPL-3.0-or-later
-  min_ansible_version: "2.9"
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+    - name: EL
+      versions:
+        - "9"
+    - name: Fedora
+      versions:
+        - all
+
+  galaxy_tags:
+    - virtualbox
+    - virtualization
+    - desktop
+    - system
 
 dependencies: []

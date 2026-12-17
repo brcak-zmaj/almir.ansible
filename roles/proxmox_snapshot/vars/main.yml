@@ -1,0 +1,2 @@
+---
+proxmox_snapshot_entry_keys: [vmid, name, description, vmstate, replace, start, sync_time, force]

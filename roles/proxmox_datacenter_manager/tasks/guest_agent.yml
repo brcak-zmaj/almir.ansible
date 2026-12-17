@@ -1,0 +1,32 @@
+---
+- name: Install the QEMU guest agent
+  ansible.builtin.apt:
+    name: qemu-guest-agent
+    state: present
+    cache_valid_time: 3600
+  when: ansible_facts['virtualization_role'] == 'guest'
+
+# Debian starts the agent when the channel appears at boot, so on a running VM
+# the service has to be started once.
+- name: Look for the agent channel of the hypervisor
+  ansible.builtin.stat:
+    path: /dev/virtio-ports/org.qemu.guest_agent.0
+  register: proxmox_datacenter_manager_agent_channel
+  when: ansible_facts['virtualization_role'] == 'guest'
+
+- name: Start the guest agent
+  ansible.builtin.systemd_service:
+    name: qemu-guest-agent
+    state: started
+  when:
+    - ansible_facts['virtualization_role'] == 'guest'
+    - proxmox_datacenter_manager_agent_channel.stat.exists
+
+- name: Report a missing agent channel
+  ansible.builtin.debug:
+    msg: >-
+      The guest agent is installed, but this VM has no agent channel. Switch on
+      Agent in the VM's options on the hypervisor, then restart the VM.
+  when:
+    - ansible_facts['virtualization_role'] == 'guest'
+    - not proxmox_datacenter_manager_agent_channel.stat.exists

@@ -1,0 +1,27 @@
+---
+# One node of a remote, as the PDM's property string: "host[:port][,fingerprint=XX:..]".
+- name: Read the certificate fingerprint of the node
+  ansible.builtin.shell:
+    cmd: |
+      set -o pipefail
+      openssl s_client -connect {{ proxmox_datacenter_manager_node.hostname if ':' in proxmox_datacenter_manager_node.hostname
+                                   else proxmox_datacenter_manager_node.hostname ~ ':8006' }} </dev/null 2>/dev/null \
+        | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2
+    executable: /bin/bash
+  register: proxmox_datacenter_manager_node_fingerprint
+  changed_when: false
+  check_mode: false
+  when:
+    - proxmox_datacenter_manager_node.fingerprint is not defined
+    - proxmox_datacenter_manager_remote_discover_fingerprints | bool
+
+- name: Add the node to the list
+  ansible.builtin.set_fact:
+    proxmox_datacenter_manager_remote_nodes: >-
+      {{ proxmox_datacenter_manager_remote_nodes
+         + [proxmox_datacenter_manager_node.hostname
+            ~ (',fingerprint=' ~ proxmox_datacenter_manager_fingerprint if proxmox_datacenter_manager_fingerprint | length > 0 else '')] }}
+  vars:
+    proxmox_datacenter_manager_fingerprint: >-
+      {{ proxmox_datacenter_manager_node.fingerprint
+         | default(proxmox_datacenter_manager_node_fingerprint.stdout | default('')) }}

@@ -1,47 +1,17 @@
 ---
-# Uninstall Kiwix based on installation method
+# Uninstall Kiwix. ZIM files and scripts are left in place.
 
-# Package Manager Uninstall
-- name: Remove Kiwix package (Debian/Ubuntu)
-  ansible.builtin.apt:
+- name: Remove Kiwix package
+  ansible.builtin.package:
     name: "{{ kiwix_package_name }}"
     state: absent
-  when:
-    - kiwix_install_method == 'package'
-    - ansible_os_family == 'Debian'
+  when: kiwix_install_method == 'package'
 
-- name: Remove Kiwix package (RedHat/CentOS/Fedora)
-  ansible.builtin.yum:
-    name: "{{ kiwix_package_name }}"
-    state: absent
-  when:
-    - kiwix_install_method == 'package'
-    - ansible_os_family == 'RedHat'
-
-- name: Remove Kiwix package (Arch Linux)
-  ansible.builtin.pacman:
-    name: "{{ kiwix_package_name }}"
-    state: absent
-  when:
-    - kiwix_install_method == 'package'
-    - ansible_os_family == 'Archlinux'
-
-# Docker Uninstall
-- name: Check if Docker is installed
-  ansible.builtin.command: which docker
-  register: docker_check
-  changed_when: false
-  failed_when: false
+- name: Check for Docker
+  ansible.builtin.stat:
+    path: /usr/bin/docker
+  register: kiwix_docker_binary
   when: kiwix_install_method == 'docker'
-
-- name: Stop Kiwix Docker container
-  community.docker.docker_container:
-    name: "{{ kiwix_docker_container_name }}"
-    state: stopped
-  when:
-    - kiwix_install_method == 'docker'
-    - docker_check.rc == 0
-  ignore_errors: true
 
 - name: Remove Kiwix Docker container
   community.docker.docker_container:
@@ -49,36 +19,40 @@
     state: absent
   when:
     - kiwix_install_method == 'docker'
-    - docker_check.rc == 0
-  ignore_errors: true
+    - kiwix_docker_binary.stat.exists
 
-# Flatpak Uninstall
-- name: Check if Flatpak is installed
-  ansible.builtin.command: which flatpak
-  register: flatpak_check
-  changed_when: false
-  failed_when: false
+- name: Check for Flatpak
+  ansible.builtin.stat:
+    path: /usr/bin/flatpak
+  register: kiwix_flatpak_binary
   when: kiwix_install_method == 'flatpak'
 
-- name: Uninstall Kiwix via Flatpak
-  ansible.builtin.command: "flatpak uninstall -y {{ kiwix_flatpak_app_id }}"
-  register: flatpak_uninstall
+- name: Remove the Kiwix Flatpak and its permission override
   when:
     - kiwix_install_method == 'flatpak'
-    - flatpak_check.rc == 0
-  ignore_errors: true
+    - kiwix_flatpak_binary.stat.exists
+  block:
+    - name: Remove Kiwix Flatpak
+      community.general.flatpak:
+        name: "{{ kiwix_flatpak_app_id }}"
+        state: absent
 
-# Common Cleanup
+    - name: Remove the ZIM directory permission
+      ansible.builtin.file:
+        path: "/var/lib/flatpak/overrides/{{ kiwix_flatpak_app_id }}"
+        state: absent
+
+- name: Check whether cron is installed
+  ansible.builtin.stat:
+    path: /usr/bin/crontab
+  register: kiwix_crontab
+
 - name: Remove cron job
   ansible.builtin.cron:
     name: "Kiwix ZIM sync"
     state: absent
-  when: kiwix_enable_cron | bool
+  when: kiwix_crontab.stat.exists
 
-- name: Display Kiwix uninstall information
+- name: Display what was left behind
   ansible.builtin.debug:
-    msg:
-      - "✓ Kiwix has been uninstalled ({{ kiwix_install_method }})"
-      - ""
-      - "Install directory: {{ kiwix_install_path }}"
-      - "To remove scripts and ZIM files: rm -rf {{ kiwix_install_path }}"
+    msg: "Kiwix uninstalled. Scripts and ZIM files remain in {{ kiwix_install_path }}."
