@@ -1,0 +1,35 @@
+---
+# Creates the GitHub release for the version in galaxy.yml once its tag is pushed.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+# push.sh pushes the branch and then the tag: run one at a time.
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create the release if it is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(sed -n 's/^version: *//p' galaxy.yml)"
+          if ! git ls-remote --exit-code --tags origin "$tag" >/dev/null; then
+            echo "$tag is not tagged yet."
+          elif gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released."
+          else
+            git fetch -q --depth 1 origin tag "$tag"
+            gh release create "$tag" --verify-tag --generate-notes \
+              --notes "$(git log -1 --format=%B "$tag^{commit}")"
+          fi

@@ -17,4 +17,5 @@ build_ignore:
   - .ansible
   - .gitignore
   - push.sh
+  - .github
   - VERSION_CONTROL_GUIDE.md
