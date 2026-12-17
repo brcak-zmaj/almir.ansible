@@ -106,7 +106,7 @@ Contributions are welcome via GitHub pull requests and issues:
 
 GPL-3.0-or-later
 
-> Note: This is my personal repository. The license you receive is from me, not my employer. These are "shortened" versions of my personal roles - contact ansible@th2h2f0rt1.33mail.com for full versions or custom roles.
+> Note: This is my personal repository. The license you receive is from me, not my employer. `my_pc_setup` is a redacted version of my own setup - contact ansible@th2h2f0rt1.33mail.com for the full version or custom roles.
 
 ## Support
 

@@ -4,6 +4,8 @@ A comprehensive Ansible role for setting up and configuring a Linux development 
 
 > **⚠️ Disclaimer**: This role is just an EXAMPLE role for setting up a dev workstation... While it serves as an example of what Ansible can accomplish, **it is not recommended for production systems**. Use as a reference and customize for your own needs.
 
+This is a redacted version of the author's own setup.
+
 ## Supported Platforms
 
 - **Debian-based**: Debian 11+, Ubuntu 20.04+
