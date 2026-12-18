@@ -26,10 +26,10 @@ None. All variables have sensible defaults.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `uv_version` | `"latest"` | Version to install. Use `"latest"` for auto-detection or pin a specific version like `"0.9.21"` |
-| `uv_install_dir` | `~/.local/bin` | Directory where uv binaries are installed |
-| `uv_modify_path` | `true` | Whether the installer should modify shell PATH |
-| `uv_force_reinstall` | `false` | Force reinstall even if already installed |
+| `astral_uv_version` | `"latest"` | Version to install. Use `"latest"` for auto-detection or pin a specific version like `"0.9.21"` |
+| `astral_uv_install_dir` | `~/.local/bin` | Directory where uv binaries are installed |
+| `astral_uv_modify_path` | `true` | Whether the installer should modify shell PATH |
+| `astral_uv_force_reinstall` | `false` | Force reinstall even if already installed |
 
 ## Supported Platforms
 
@@ -57,7 +57,7 @@ None.
   roles:
     - role: brcak_zmaj.almir_ansible.astral_uv
       vars:
-        uv_version: "0.9.21"
+        astral_uv_version: "0.9.21"
 ```
 
 ### System-wide Installation
@@ -68,8 +68,8 @@ None.
   roles:
     - role: brcak_zmaj.almir_ansible.astral_uv
       vars:
-        uv_install_dir: /usr/local/bin
-        uv_modify_path: false
+        astral_uv_install_dir: /usr/local/bin
+        astral_uv_modify_path: false
 ```
 
 ## What Gets Installed
@@ -81,7 +81,7 @@ None.
 
 - The role uses the [official Astral installer](https://docs.astral.sh/uv/getting-started/installation/#standalone-installer)
 - The installer automatically detects your platform and downloads the appropriate binary
-- For system-wide installation, set `uv_install_dir: /usr/local/bin` and run with `become: true`
+- For system-wide installation, set `astral_uv_install_dir: /usr/local/bin` and run with `become: true`
 
 ## License
 

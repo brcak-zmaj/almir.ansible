@@ -5,65 +5,65 @@
 # ============================================================================
 # USER CONFIGURATION
 # ============================================================================
-user: "almir"
-home: "/home/{{ user }}"
-scripts_dir: "{{ home }}/scripts"
-data_dir: "{{ home }}/data"
+geospatial_data_user: "almir"
+geospatial_data_home: "/home/{{ geospatial_data_user }}"
+geospatial_data_scripts_dir: "{{ geospatial_data_home }}/scripts"
+geospatial_data_dir: "{{ geospatial_data_home }}/data"
 
 # ============================================================================
 # TASK ENABLE/DISABLE FLAGS
 # ============================================================================
-install_geospatial_software: true # Install geospatial software (QGIS, Marble, Viking)
-install_map_data: true # Download offline map datasets
-install_gps_support: true # Install GPS daemon and hardware support
+geospatial_data_install_geospatial_software: true # Install geospatial software (QGIS, Marble, Viking)
+geospatial_data_install_map_data: true # Download offline map datasets
+geospatial_data_install_gps_support: true # Install GPS daemon and hardware support
 
 # ============================================================================
 # PACKAGE MANAGER CONFIGURATION
 # ============================================================================
-use_flatpak: true # Use Flatpak for software installation (preferred)
+geospatial_data_use_flatpak: true # Use Flatpak for software installation (preferred)
 # If false, will attempt DNF installation where available
-install_flatpak: true # Install Flatpak package manager
-add_flathub: true # Add Flathub repository
-verify_dependencies: true # Verify installed dependencies
+geospatial_data_install_flatpak: true # Install Flatpak package manager
+geospatial_data_add_flathub: true # Add Flathub repository
+geospatial_data_verify_dependencies: true # Verify installed dependencies
 
 # ============================================================================
 # GEOSPATIAL SOFTWARE INSTALLATION
 # ============================================================================
 # Individual software enable/disable flags (default: all true)
-install_qgis: true # Install QGIS Desktop
-install_marble: true # Install Marble Virtual Globe
-install_viking: true # Install Viking GPS Data Editor
+geospatial_data_install_qgis: true # Install QGIS Desktop
+geospatial_data_install_marble: true # Install Marble Virtual Globe
+geospatial_data_install_viking: true # Install Viking GPS Data Editor
 
 # ============================================================================
 # MAP DATA CONFIGURATION
 # ============================================================================
-map_data_dir: "{{ data_dir }}/maps"
+geospatial_data_map_dir: "{{ geospatial_data_dir }}/maps"
 
 # OpenStreetMap
-osm_enabled: true
-osm_download_regions: true # Download regional extracts from Geofabrik
-osm_download_planet: false # Download full planet file (~84GB)
-osm_regions:
+geospatial_data_osm_enabled: true
+geospatial_data_osm_download_regions: true # Download regional extracts from Geofabrik
+geospatial_data_osm_download_planet: false # Download full planet file (~84GB)
+geospatial_data_osm_regions:
   - "north-america"
   - "europe"
   - "europe/bosnia-herzegovina"
   - "us/georgia"
-osm_format: "pbf"
-osm_extract_url: "https://download.geofabrik.de"
+geospatial_data_osm_format: "pbf"
+geospatial_data_osm_extract_url: "https://download.geofabrik.de"
 
 # OpenStreetMap PBF Files (direct downloads from planet.openstreetmap.org)
-# Only used if osm_download_planet is true
-osm_pbf_files:
+# Only used if geospatial_data_osm_download_planet is true
+geospatial_data_osm_pbf_files:
   - "https://planet.openstreetmap.org/pbf/planet-latest.osm.pbf"
 #  - "https://planet.openstreetmap.org/pbf/planet-251222.osm.pbf"  # Optional: uncomment to add more files
 
 # MBTiles
 # Pre-rendered map tiles in MBTiles format (used by mobile apps and web viewers)
-mbtiles_enabled: true
-mbtiles_regions:
+geospatial_data_mbtiles_enabled: true
+geospatial_data_mbtiles_regions:
   - "north-america"
   - "europe"
-mbtiles_sources: []
+geospatial_data_mbtiles_sources: []
 # Example MBTiles sources (uncomment and configure as needed)
 # - url: "https://example.com/maps/north-america.mbtiles"
 #   name: "north-america"
@@ -73,5 +73,5 @@ mbtiles_sources: []
 # ============================================================================
 # GPS HARDWARE SUPPORT
 # ============================================================================
-gpsd_enabled: false # Service enabled by default?
-gpsd_device: "/dev/ttyUSB0" # Default GPS device path
+geospatial_data_gpsd_enabled: false # Service enabled by default?
+geospatial_data_gpsd_device: "/dev/ttyUSB0" # Default GPS device path

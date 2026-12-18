@@ -2,19 +2,19 @@
 
 - name: Get system architecture for Flatpak refs
   ansible.builtin.set_fact:
-    flatpak_arch: "{{ 'x86_64' if ansible_architecture == 'x86_64' else ansible_architecture }}"
-  when: use_flatpak
+    geospatial_data_flatpak_arch: "{{ 'x86_64' if ansible_architecture == 'x86_64' else ansible_architecture }}"
+  when: geospatial_data_use_flatpak
 
 - name: Create user directories
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
-    owner: "{{ user }}"
-    group: "{{ user }}"
+    owner: "{{ geospatial_data_user }}"
+    group: "{{ geospatial_data_user }}"
     mode: "0755"
   loop:
-    - "{{ scripts_dir }}"
-    - "{{ data_dir }}"
+    - "{{ geospatial_data_scripts_dir }}"
+    - "{{ geospatial_data_dir }}"
   become: true
 
 - name: Include Package Manager Setup
@@ -22,12 +22,12 @@
 
 - name: Include Geospatial Software Installation
   ansible.builtin.include_tasks: software.yml
-  when: install_geospatial_software
+  when: geospatial_data_install_geospatial_software
 
 - name: Include Map Data
   ansible.builtin.include_tasks: maps.yml
-  when: install_map_data
+  when: geospatial_data_install_map_data
 
 - name: Include GPS Hardware Support
   ansible.builtin.include_tasks: gps.yml
-  when: install_gps_support
+  when: geospatial_data_install_gps_support

@@ -3,12 +3,12 @@
 - name: Install Viking via Flatpak
   community.general.flatpak:
     method: user
-    name: "app/org.viking.Viking/{{ flatpak_arch }}/stable"
+    name: "app/org.viking.Viking/{{ geospatial_data_flatpak_arch }}/stable"
     state: present
   when:
-    - use_flatpak
-    - install_viking
-  become_user: "{{ user }}"
+    - geospatial_data_use_flatpak
+    - geospatial_data_install_viking
+  become_user: "{{ geospatial_data_user }}"
   become: true
 
 - name: Install Viking via system package manager (if available)
@@ -17,8 +17,8 @@
     state: present
     update_cache: true
   when:
-    - not use_flatpak
-    - install_viking
+    - not geospatial_data_use_flatpak
+    - geospatial_data_install_viking
   become: true
   ignore_errors: true
-  register: viking_package_install
+  register: geospatial_data_viking_package_install

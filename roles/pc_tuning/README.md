@@ -25,14 +25,14 @@ This role configures sysctl settings and user resource limits to optimize deskto
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `user_shmmax` | 75% of RAM | Maximum shared memory segment size |
-| `user_shmall` | Calculated | Total shared memory pages |
-| `user_nr_open` | `1048576` | Max file descriptors system-wide |
-| `user_nofile` | `1048576` | Max file descriptors per process |
+| `pc_tuning_shmmax` | 75% of RAM | Maximum shared memory segment size |
+| `pc_tuning_shmall` | Calculated | Total shared memory pages |
+| `pc_tuning_nr_open` | `1048576` | Max file descriptors system-wide |
+| `pc_tuning_nofile` | `1048576` | Max file descriptors per process |
 
 ### Sysctl Settings
 
-The `workstation_sysctl_settings` list includes:
+The `pc_tuning_sysctl_settings` list includes:
 
 | Setting | Default Value | Description |
 |---------|---------------|-------------|
@@ -86,7 +86,7 @@ ansible-galaxy collection install brcak_zmaj.almir_ansible
   roles:
     - role: brcak_zmaj.almir_ansible.pc_tuning
       vars:
-        user_nofile: 524288
+        pc_tuning_nofile: 524288
 ```
 
 ## Tags

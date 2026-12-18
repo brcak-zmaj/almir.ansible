@@ -10,7 +10,7 @@
     - debloat_flatpak_binary.stat.exists
     - debloat_flatpaks | length > 0
   vars:
-    debloat_flatpaks: "{{ (uninstall_flatpak_packages + debloat_extra_flatpaks) | unique }}"
+    debloat_flatpaks: "{{ (debloat_uninstall_flatpak_packages + debloat_extra_flatpaks) | unique }}"
   block:
     - name: Look up the flatpak user
       ansible.builtin.getent:

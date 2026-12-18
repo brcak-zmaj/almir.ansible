@@ -90,7 +90,7 @@ ansible-galaxy collection install brcak_zmaj.almir_ansible
 | `netdata_kickstart_url` | URL for Netdata kickstart script | `https://get.netdata.cloud/kickstart.sh` |
 | `netdata_kickstart_script_path` | Local path for downloaded script | `/tmp/netdata-kickstart.sh` |
 | `netdata_web_port` | Netdata web interface port | `19999` |
-| `kickstart_no_log` | Hide sensitive kickstart output (e.g., claim tokens) | `false` |
+| `netdata_kickstart_no_log` | Hide sensitive kickstart output (e.g., claim tokens) | `false` |
 
 ### Dependency Packages
 

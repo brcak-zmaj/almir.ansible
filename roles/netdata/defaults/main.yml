@@ -8,7 +8,7 @@ netdata_install_enabled: true
 netdata_kickstart_url: "https://get.netdata.cloud/kickstart.sh"
 netdata_kickstart_script_path: "/tmp/netdata-kickstart.sh"
 netdata_web_port: 19999 # Netdata web interface port
-kickstart_no_log: false # Hide sensitive kickstart output
+netdata_kickstart_no_log: false # Hide sensitive kickstart output
 
 # ============================================================================
 # FILE PERMISSIONS AND PATHS

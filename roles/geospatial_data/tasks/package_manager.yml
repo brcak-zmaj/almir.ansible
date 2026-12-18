@@ -3,8 +3,8 @@
 - name: Check if Flatpak binary exists
   ansible.builtin.stat:
     path: /usr/bin/flatpak
-  register: flatpak_binary
-  when: use_flatpak
+  register: geospatial_data_flatpak_binary
+  when: geospatial_data_use_flatpak
   become: true
 
 - name: Install Flatpak
@@ -12,9 +12,9 @@
     name: flatpak
     state: present
   when:
-    - use_flatpak
-    - install_flatpak
-    - not flatpak_binary.stat.exists
+    - geospatial_data_use_flatpak
+    - geospatial_data_install_flatpak
+    - not geospatial_data_flatpak_binary.stat.exists
   become: true
 
 - name: Add Flathub remote
@@ -24,7 +24,7 @@
     method: user
     state: present
   when:
-    - use_flatpak
-    - add_flathub
-  become_user: "{{ user }}"
+    - geospatial_data_use_flatpak
+    - geospatial_data_add_flathub
+  become_user: "{{ geospatial_data_user }}"
   become: true

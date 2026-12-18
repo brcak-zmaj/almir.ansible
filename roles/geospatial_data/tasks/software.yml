@@ -5,12 +5,12 @@
 
 - name: Include QGIS Installation
   ansible.builtin.include_tasks: qgis.yml
-  when: install_qgis
+  when: geospatial_data_install_qgis
 
 - name: Include Marble Installation
   ansible.builtin.include_tasks: marble.yml
-  when: install_marble
+  when: geospatial_data_install_marble
 
 - name: Include Viking Installation
   ansible.builtin.include_tasks: viking.yml
-  when: install_viking
+  when: geospatial_data_install_viking

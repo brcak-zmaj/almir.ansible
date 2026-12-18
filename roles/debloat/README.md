@@ -23,7 +23,7 @@ Preview first, then run:
     - role: brcak_zmaj.almir_ansible.debloat
       vars:
         debloat_debug: true   # print the packages found
-        keep_packages:
+        debloat_keep_packages:
           - firefox
           - firefox-langpacks
 ```
@@ -44,9 +44,9 @@ Then choose one:
 
 - set `debloat_remove_dependents: true` to remove them as well
 - add them to `debloat_extra_packages`
-- add the package they depend on to `keep_packages`
+- add the package they depend on to `debloat_keep_packages`
 
-A package in `keep_packages` is never removed, even with `debloat_remove_dependents: true`.
+A package in `debloat_keep_packages` is never removed, even with `debloat_remove_dependents: true`.
 
 **Debian desktops stop here**, because bundle packages such as `gnome-core` or `task-kde-desktop` depend on listed apps. Setting `debloat_remove_dependents: true` removes the bundles and leaves the desktop in place. A later `apt autoremove` then also clears leftovers such as themes, fonts and plugins of removed apps; check its list first.
 
@@ -54,7 +54,7 @@ A package in `keep_packages` is never removed, even with `debloat_remove_depende
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `keep_packages` | `[]` | Never remove these |
+| `debloat_keep_packages` | `[]` | Never remove these |
 | `debloat_extra_packages` | `[]` | Remove these too (`*` wildcards work) |
 | `debloat_remove_dependents` | `false` | Also remove unlisted packages that depend on listed ones |
 | `debloat_extra_flatpaks` | `[]` | Flatpak app IDs to remove |
@@ -62,7 +62,7 @@ A package in `keep_packages` is never removed, even with `debloat_remove_depende
 | `debloat_motd_enabled` | `true` | Also run the `motd` role, which **replaces `/etc/motd`** |
 | `debloat_debug` | `false` | Print the packages found |
 
-To change the built-in lists, override `common_debloat`, `redhat_debloat`, `debian_debloat`, `language_packs` or `uninstall_flatpak_packages`.
+To change the built-in lists, override `debloat_common_debloat`, `debloat_redhat_debloat`, `debloat_debian_debloat`, `debloat_language_packs` or `debloat_uninstall_flatpak_packages`.
 
 ## Notes
 

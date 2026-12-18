@@ -29,13 +29,13 @@ debloat_extra_flatpaks: []
 # =============================================================================
 # Flatpak application IDs to uninstall
 # Format: org.example.AppName (full application ID)
-uninstall_flatpak_packages: []
+debloat_uninstall_flatpak_packages: []
 
 # =============================================================================
 # LANGUAGE PACKS TO REMOVE
 # Wildcards (*) are supported
 # =============================================================================
-language_packs:
+debloat_language_packs:
   - language-pack-gnome-ar*
   - language-pack-gnome-de*
   - language-pack-gnome-es*
@@ -50,7 +50,7 @@ language_packs:
 # REDHAT-SPECIFIC PACKAGES TO REMOVE
 # Wildcards (*) are supported
 # =============================================================================
-redhat_debloat:
+debloat_redhat_debloat:
   - anaconda-live
   - anaconda-webui
   - ffmpeg-free
@@ -65,13 +65,13 @@ redhat_debloat:
 # Wildcards (*) are supported
 # =============================================================================
 
-debian_debloat: []
+debloat_debian_debloat: []
 
 # =============================================================================
 # COMMON PACKAGES TO REMOVE (ALL DISTRIBUTIONS)
 # Wildcards (*) are supported
 # =============================================================================
-common_debloat:
+debloat_common_debloat:
   # GNOME/GTK apps
   - akregator
   - gnome-user-docs
@@ -174,4 +174,4 @@ common_debloat:
 # PACKAGES TO KEEP (EXCLUDE FROM REMOVAL)
 # Never removed, even as a dependency of a listed package
 # =============================================================================
-keep_packages: []
+debloat_keep_packages: []

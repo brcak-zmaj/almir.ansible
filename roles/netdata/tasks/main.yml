@@ -8,7 +8,7 @@
 
 - name: Check if ZFS is installed
   ansible.builtin.command: zfs --version
-  register: zfs_check
+  register: netdata_zfs_check
   failed_when: false
   changed_when: false
   when: netdata_install_enabled | bool
@@ -20,7 +20,7 @@
   tags: netdata
 
 - name: Build kickstart script command arguments
-  no_log: "{{ kickstart_no_log }}"
+  no_log: "{{ netdata_kickstart_no_log }}"
   ansible.builtin.set_fact:
     netdata_kickstart_args_list: "{{ netdata_kickstart_args_list | default([]) + (item | select('string') | list) }}"
   vars:
@@ -78,7 +78,7 @@
   tags: netdata
 
 - name: Join kickstart script arguments
-  no_log: "{{ kickstart_no_log }}"
+  no_log: "{{ netdata_kickstart_no_log }}"
   ansible.builtin.set_fact:
     netdata_kickstart_args: "{{ netdata_kickstart_args_list | default([]) | join(' ') }}"
   when:
@@ -98,7 +98,7 @@
   tags: netdata
 
 - name: Set environment variables for kickstart script
-  no_log: "{{ kickstart_no_log }}"
+  no_log: "{{ netdata_kickstart_no_log }}"
   ansible.builtin.set_fact:
     netdata_kickstart_env: >-
       {%- set env_vars = {} -%}
@@ -118,7 +118,7 @@
   tags: netdata
 
 - name: Install Netdata (from downloaded script)
-  no_log: "{{ kickstart_no_log }}"
+  no_log: "{{ netdata_kickstart_no_log }}"
   ansible.builtin.command:
     cmd: "sh {{ netdata_kickstart_script_path }} {{ netdata_kickstart_args }}"
   environment: "{{ netdata_kickstart_env | default({}) }}"
@@ -192,7 +192,7 @@
     paths: "{{ netdata_custom_alarm_dir }}"
     patterns: "*.conf"
     file_type: file
-  register: custom_alarm_files_found
+  register: netdata_custom_alarm_files_found
   when:
     - netdata_install_enabled | bool
     - netdata_alerts_enabled | bool
@@ -207,12 +207,12 @@
     mode: "{{ netdata_config_file_mode }}"
     owner: root
     group: root
-  loop: "{{ custom_alarm_files_found.files | default([]) }}"
+  loop: "{{ netdata_custom_alarm_files_found.files | default([]) }}"
   when:
     - netdata_install_enabled | bool
     - netdata_alerts_enabled | bool
     - netdata_custom_alarm_dir | length > 0
-    - custom_alarm_files_found.files | length > 0
+    - netdata_custom_alarm_files_found.files | length > 0
   notify: Restart netdata
   tags: netdata
 
@@ -273,7 +273,7 @@
     - netdata_install_enabled | bool
     - netdata_alerts_enabled | bool
     - netdata_zfs_alerts_enabled | bool
-    - zfs_check.rc == 0
+    - netdata_zfs_check.rc == 0
   tags: netdata
 
 - name: Include SMARTD alert tasks

@@ -2,31 +2,31 @@
 
 - name: Create MBTiles data directory
   ansible.builtin.file:
-    path: "{{ map_data_dir }}/mbtiles"
+    path: "{{ geospatial_data_map_dir }}/mbtiles"
     state: directory
-    owner: "{{ user }}"
-    group: "{{ user }}"
+    owner: "{{ geospatial_data_user }}"
+    group: "{{ geospatial_data_user }}"
     mode: "0755"
-  when: mbtiles_enabled
+  when: geospatial_data_mbtiles_enabled
   become: true
 
 - name: Download MBTiles files
   ansible.builtin.get_url:
     url: "{{ item.url }}"
-    dest: "{{ map_data_dir }}/mbtiles/{{ item.name | default(item.url | basename) }}.mbtiles"
+    dest: "{{ geospatial_data_map_dir }}/mbtiles/{{ item.name | default(item.url | basename) }}.mbtiles"
     mode: "0644"
-    owner: "{{ user }}"
-    group: "{{ user }}"
+    owner: "{{ geospatial_data_user }}"
+    group: "{{ geospatial_data_user }}"
     timeout: 300
     force: false
-  loop: "{{ mbtiles_sources | default([]) }}"
+  loop: "{{ geospatial_data_mbtiles_sources | default([]) }}"
   when:
-    - mbtiles_enabled
-    - mbtiles_sources is defined
-    - (mbtiles_sources | default([]) | length) > 0
+    - geospatial_data_mbtiles_enabled
+    - geospatial_data_mbtiles_sources is defined
+    - (geospatial_data_mbtiles_sources | default([]) | length) > 0
   become: true
-  register: mbtiles_downloads
-  until: mbtiles_downloads is succeeded
+  register: geospatial_data_mbtiles_downloads
+  until: geospatial_data_mbtiles_downloads is succeeded
   retries: 3
   delay: 10
   loop_control:

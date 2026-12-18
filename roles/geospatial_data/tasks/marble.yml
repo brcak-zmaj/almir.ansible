@@ -3,12 +3,12 @@
 - name: Install Marble via Flatpak
   community.general.flatpak:
     method: user
-    name: "app/org.kde.marble/{{ flatpak_arch }}/stable"
+    name: "app/org.kde.marble/{{ geospatial_data_flatpak_arch }}/stable"
     state: present
   when:
-    - use_flatpak
-    - install_marble
-  become_user: "{{ user }}"
+    - geospatial_data_use_flatpak
+    - geospatial_data_install_marble
+  become_user: "{{ geospatial_data_user }}"
   become: true
 
 - name: Install Marble via system package manager
@@ -17,6 +17,6 @@
     state: present
     update_cache: true
   when:
-    - not use_flatpak
-    - install_marble
+    - not geospatial_data_use_flatpak
+    - geospatial_data_install_marble
   become: true

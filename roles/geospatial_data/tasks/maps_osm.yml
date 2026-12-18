@@ -2,28 +2,28 @@
 
 - name: Create OSM data directory
   ansible.builtin.file:
-    path: "{{ map_data_dir }}/osm"
+    path: "{{ geospatial_data_map_dir }}/osm"
     state: directory
-    owner: "{{ user }}"
-    group: "{{ user }}"
+    owner: "{{ geospatial_data_user }}"
+    group: "{{ geospatial_data_user }}"
     mode: "0755"
-  when: osm_enabled
+  when: geospatial_data_osm_enabled
   become: true
 
 - name: Download OpenStreetMap PBF files from Geofabrik
   ansible.builtin.get_url:
-    url: "{{ osm_extract_url }}/{{ item }}-latest.osm.pbf"
-    dest: "{{ map_data_dir }}/osm/{{ item | replace('/', '_') }}-latest.osm.pbf"
+    url: "{{ geospatial_data_osm_extract_url }}/{{ item }}-latest.osm.pbf"
+    dest: "{{ geospatial_data_map_dir }}/osm/{{ item | replace('/', '_') }}-latest.osm.pbf"
     mode: "0644"
-    owner: "{{ user }}"
-    group: "{{ user }}"
+    owner: "{{ geospatial_data_user }}"
+    group: "{{ geospatial_data_user }}"
     timeout: 600
     force: false
-  loop: "{{ osm_regions | default([]) }}"
+  loop: "{{ geospatial_data_osm_regions | default([]) }}"
   when:
-    - osm_enabled
-    - osm_download_regions
-    - osm_regions | length > 0
+    - geospatial_data_osm_enabled
+    - geospatial_data_osm_download_regions
+    - geospatial_data_osm_regions | length > 0
   become: true
   loop_control:
     label: "{{ item }}"
@@ -31,17 +31,17 @@
 - name: Download OpenStreetMap PBF files (direct URLs from planet.openstreetmap.org)
   ansible.builtin.get_url:
     url: "{{ item }}"
-    dest: "{{ map_data_dir }}/osm/{{ item | basename }}"
+    dest: "{{ geospatial_data_map_dir }}/osm/{{ item | basename }}"
     mode: "0644"
-    owner: "{{ user }}"
-    group: "{{ user }}"
+    owner: "{{ geospatial_data_user }}"
+    group: "{{ geospatial_data_user }}"
     timeout: 3600
     force: false
-  loop: "{{ osm_pbf_files | default([]) }}"
+  loop: "{{ geospatial_data_osm_pbf_files | default([]) }}"
   when:
-    - osm_enabled
-    - osm_download_planet
-    - osm_pbf_files | length > 0
+    - geospatial_data_osm_enabled
+    - geospatial_data_osm_download_planet
+    - geospatial_data_osm_pbf_files | length > 0
   become: true
   loop_control:
     label: "{{ item | basename }}"

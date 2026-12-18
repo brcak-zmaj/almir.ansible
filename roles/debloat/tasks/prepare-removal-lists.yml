@@ -10,13 +10,13 @@
     debloat_packages_final: >-
       {{ ansible_facts['packages'].keys()
          | select('match', '(' ~ (wanted | map('regex_escape') | join('|') | replace('\*', '.*')) ~ ')$')
-         | reject('in', keep_packages)
+         | reject('in', debloat_keep_packages)
          | sort }}
   vars:
     wanted: >-
-      {{ common_debloat + language_packs + debloat_extra_packages
-         + (redhat_debloat if ansible_facts['os_family'] == 'RedHat' else [])
-         + (debian_debloat if ansible_facts['os_family'] == 'Debian' else []) }}
+      {{ debloat_common_debloat + debloat_language_packs + debloat_extra_packages
+         + (debloat_redhat_debloat if ansible_facts['os_family'] == 'RedHat' else [])
+         + (debloat_debian_debloat if ansible_facts['os_family'] == 'Debian' else []) }}
 
 - name: Display packages to be removed
   ansible.builtin.debug:

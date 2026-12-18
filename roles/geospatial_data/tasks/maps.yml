@@ -2,17 +2,17 @@
 
 - name: Ensure map data directory exists
   ansible.builtin.file:
-    path: "{{ map_data_dir }}"
+    path: "{{ geospatial_data_map_dir }}"
     state: directory
-    owner: "{{ user }}"
-    group: "{{ user }}"
+    owner: "{{ geospatial_data_user }}"
+    group: "{{ geospatial_data_user }}"
     mode: "0755"
   become: true
 
 - name: Include OpenStreetMap downloads
   ansible.builtin.include_tasks: maps_osm.yml
-  when: osm_enabled
+  when: geospatial_data_osm_enabled
 
 - name: Include MBTiles downloads
   ansible.builtin.include_tasks: maps_mbtiles.yml
-  when: mbtiles_enabled
+  when: geospatial_data_mbtiles_enabled

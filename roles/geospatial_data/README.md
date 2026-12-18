@@ -97,49 +97,49 @@ All configuration variables are defined in `defaults/main.yml`. Key variables:
 
 | Variable Name | Description | Default Value |
 |---------------|-------------|---------------|
-| `user` | System user | `almir` |
-| `home` | User home directory | `/home/{{ user }}` |
-| `scripts_dir` | Scripts directory | `{{ home }}/scripts` |
-| `data_dir` | Data storage directory | `{{ home }}/data` |
+| `geospatial_data_user` | System user | `almir` |
+| `geospatial_data_home` | User home directory | `/home/{{ geospatial_data_user }}` |
+| `geospatial_data_scripts_dir` | Scripts directory | `{{ geospatial_data_home }}/scripts` |
+| `geospatial_data_dir` | Data storage directory | `{{ geospatial_data_home }}/data` |
 
 ### Task Control
 
 | Variable Name | Description | Default Value |
 |---------------|-------------|---------------|
-| `install_geospatial_software` | Install geospatial software (QGIS, Marble, Viking) | `true` |
-| `install_map_data` | Download offline map datasets | `true` |
-| `install_gps_support` | Install GPS daemon and hardware support | `true` |
+| `geospatial_data_install_geospatial_software` | Install geospatial software (QGIS, Marble, Viking) | `true` |
+| `geospatial_data_install_map_data` | Download offline map datasets | `true` |
+| `geospatial_data_install_gps_support` | Install GPS daemon and hardware support | `true` |
 
 ### Package Manager Configuration
 
 | Variable Name | Description | Default Value |
 |---------------|-------------|---------------|
-| `use_flatpak` | Use Flatpak for software installation (preferred) | `true` |
-| `install_flatpak` | Install Flatpak package manager | `true` |
-| `add_flathub` | Add Flathub repository | `true` |
-| `verify_dependencies` | Verify installed dependencies | `true` |
+| `geospatial_data_use_flatpak` | Use Flatpak for software installation (preferred) | `true` |
+| `geospatial_data_install_flatpak` | Install Flatpak package manager | `true` |
+| `geospatial_data_add_flathub` | Add Flathub repository | `true` |
+| `geospatial_data_verify_dependencies` | Verify installed dependencies | `true` |
 
 ### Individual Software Control
 
 | Variable Name | Description | Default Value |
 |---------------|-------------|---------------|
-| `install_qgis` | Install QGIS Desktop | `true` |
-| `install_marble` | Install Marble Virtual Globe | `true` |
-| `install_viking` | Install Viking GPS Data Editor | `true` |
+| `geospatial_data_install_qgis` | Install QGIS Desktop | `true` |
+| `geospatial_data_install_marble` | Install Marble Virtual Globe | `true` |
+| `geospatial_data_install_viking` | Install Viking GPS Data Editor | `true` |
 
 ### Map Data Configuration
 
 | Variable Name | Description | Default Value |
 |---------------|-------------|---------------|
-| `map_data_dir` | Directory for map data | `{{ data_dir }}/maps` |
-| `osm_enabled` | Enable OpenStreetMap downloads | `true` |
-| `osm_download_regions` | Download regional extracts from Geofabrik | `true` |
-| `osm_download_planet` | Download full planet file (~84GB) | `false` |
-| `osm_regions` | List of OSM regions to download | `["north-america", "europe", "europe/bosnia-herzegovina", "us/georgia"]` |
-| `osm_extract_url` | OpenStreetMap extract URL | `https://download.geofabrik.de` |
-| `mbtiles_enabled` | Enable MBTiles downloads | `true` |
-| `mbtiles_regions` | List of MBTiles regions | `["north-america", "europe"]` |
-| `mbtiles_sources` | List of MBTiles sources with URLs | `[]` |
+| `geospatial_data_map_dir` | Directory for map data | `{{ geospatial_data_dir }}/maps` |
+| `geospatial_data_osm_enabled` | Enable OpenStreetMap downloads | `true` |
+| `geospatial_data_osm_download_regions` | Download regional extracts from Geofabrik | `true` |
+| `geospatial_data_osm_download_planet` | Download full planet file (~84GB) | `false` |
+| `geospatial_data_osm_regions` | List of OSM regions to download | `["north-america", "europe", "europe/bosnia-herzegovina", "us/georgia"]` |
+| `geospatial_data_osm_extract_url` | OpenStreetMap extract URL | `https://download.geofabrik.de` |
+| `geospatial_data_mbtiles_enabled` | Enable MBTiles downloads | `true` |
+| `geospatial_data_mbtiles_regions` | List of MBTiles regions | `["north-america", "europe"]` |
+| `geospatial_data_mbtiles_sources` | List of MBTiles sources with URLs | `[]` |
 | `srtm_enabled` | Enable SRTM elevation data downloads | `true` |
 | `srtm_regions` | List of SRTM tile identifiers (e.g., "N34W084") | `["N34W084", "N44E018", "N44E017", "N43E018"]` |
 | `srtm_resolution` | SRTM resolution: "1arc" (30m) or "3arc" (90m) | `"1arc"` |
@@ -156,8 +156,8 @@ All configuration variables are defined in `defaults/main.yml`. Key variables:
 
 | Variable Name | Description | Default Value |
 |---------------|-------------|---------------|
-| `gpsd_enabled` | Enable GPS daemon service | `false` |
-| `gpsd_device` | GPS device path | `/dev/ttyUSB0` |
+| `geospatial_data_gpsd_enabled` | Enable GPS daemon service | `false` |
+| `geospatial_data_gpsd_device` | GPS device path | `/dev/ttyUSB0` |
 
 See `defaults/main.yml` for complete variable documentation and examples.
 
@@ -177,10 +177,10 @@ None
   roles:
     - role: brcak_zmaj.almir_ansible.geospatial_data
   vars:
-    user: "almir"
-    install_qgis: true
-    install_marble: true
-    install_viking: true
+    geospatial_data_user: "almir"
+    geospatial_data_install_qgis: true
+    geospatial_data_install_marble: true
+    geospatial_data_install_viking: true
 ```
 
 ### Custom Map Regions
@@ -193,8 +193,8 @@ None
   roles:
     - role: brcak_zmaj.almir_ansible.geospatial_data
   vars:
-    user: "almir"
-    osm_regions:
+    geospatial_data_user: "almir"
+    geospatial_data_osm_regions:
       - "north-america"
       - "europe"
     srtm_regions:
@@ -215,22 +215,22 @@ None
   roles:
     - role: brcak_zmaj.almir_ansible.geospatial_data
   vars:
-    user: "almir"
-    install_gps_support: true
-    gpsd_enabled: true
-    gpsd_device: "/dev/ttyACM0"
+    geospatial_data_user: "almir"
+    geospatial_data_install_gps_support: true
+    geospatial_data_gpsd_enabled: true
+    geospatial_data_gpsd_device: "/dev/ttyACM0"
 ```
 
 ## Map Data Organization
 
-Map data is organized in separate directories under `{{ map_data_dir }}`:
+Map data is organized in separate directories under `{{ geospatial_data_map_dir }}`:
 
-- `{{ map_data_dir }}/osm/` - OpenStreetMap PBF files
-- `{{ map_data_dir }}/mbtiles/` - MBTiles format files
-- `{{ map_data_dir }}/srtm/` - SRTM elevation data
-- `{{ map_data_dir }}/aster/` - ASTER elevation data
-- `{{ map_data_dir }}/usgs/` - USGS topographic maps
-- `{{ map_data_dir }}/noaa/` - NOAA nautical charts
+- `{{ geospatial_data_map_dir }}/osm/` - OpenStreetMap PBF files
+- `{{ geospatial_data_map_dir }}/mbtiles/` - MBTiles format files
+- `{{ geospatial_data_map_dir }}/srtm/` - SRTM elevation data
+- `{{ geospatial_data_map_dir }}/aster/` - ASTER elevation data
+- `{{ geospatial_data_map_dir }}/usgs/` - USGS topographic maps
+- `{{ geospatial_data_map_dir }}/noaa/` - NOAA nautical charts
 
 Each map type uses different file formats and serves different purposes, so they are kept in separate directories to avoid conflicts.
 

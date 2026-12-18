@@ -12,7 +12,7 @@
 - name: Check if gpsd service exists
   ansible.builtin.systemd:
     name: gpsd
-  register: gpsd_service_check
+  register: geospatial_data_gpsd_service_check
   failed_when: false
   changed_when: false
 
@@ -20,16 +20,16 @@
   ansible.builtin.lineinfile:
     path: /etc/default/gpsd
     regexp: "^DEVICES="
-    line: "DEVICES=\"{{ gpsd_device }}\""
+    line: "DEVICES=\"{{ geospatial_data_gpsd_device }}\""
     create: true
     mode: "0644"
-  when: gpsd_service_check.status is defined
+  when: geospatial_data_gpsd_service_check.status is defined
   become: true
 
 - name: Configure gpsd service
   ansible.builtin.systemd:
     name: gpsd
-    enabled: "{{ gpsd_enabled }}"
+    enabled: "{{ geospatial_data_gpsd_enabled }}"
     state: stopped
-  when: gpsd_service_check.status is defined
+  when: geospatial_data_gpsd_service_check.status is defined
   become: true

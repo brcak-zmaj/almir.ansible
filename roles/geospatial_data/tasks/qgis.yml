@@ -3,12 +3,12 @@
 - name: Install QGIS via Flatpak
   community.general.flatpak:
     method: user
-    name: "app/org.qgis.qgis/{{ flatpak_arch }}/stable"
+    name: "app/org.qgis.qgis/{{ geospatial_data_flatpak_arch }}/stable"
     state: present
   when:
-    - use_flatpak
-    - install_qgis
-  become_user: "{{ user }}"
+    - geospatial_data_use_flatpak
+    - geospatial_data_install_qgis
+  become_user: "{{ geospatial_data_user }}"
   become: true
 
 - name: Install QGIS via system package manager
@@ -17,6 +17,6 @@
     state: present
     update_cache: true
   when:
-    - not use_flatpak
-    - install_qgis
+    - not geospatial_data_use_flatpak
+    - geospatial_data_install_qgis
   become: true

@@ -12,30 +12,30 @@
 
 - name: Check if uv is already installed
   ansible.builtin.stat:
-    path: "{{ uv_install_dir }}/uv"
-  register: _uv_installed
+    path: "{{ astral_uv_install_dir }}/uv"
+  register: _astral_uv_installed
   tags: [astral_uv]
 
 - name: Get installed uv version
-  when: _uv_installed.stat.exists
+  when: _astral_uv_installed.stat.exists
   ansible.builtin.command:
-    cmd: "{{ uv_install_dir }}/uv --version"
-  register: _uv_current_version
+    cmd: "{{ astral_uv_install_dir }}/uv --version"
+  register: _astral_uv_current_version
   changed_when: false
   failed_when: false
   tags: [astral_uv]
 
 - name: Set installation status
   ansible.builtin.set_fact:
-    _uv_needs_install: "{{ uv_force_reinstall | bool or not _uv_installed.stat.exists }}"
+    _astral_uv_needs_install: "{{ astral_uv_force_reinstall | bool or not _astral_uv_installed.stat.exists }}"
   tags: [astral_uv]
 
 - name: Install uv using official installer
-  when: _uv_needs_install | bool
+  when: _astral_uv_needs_install | bool
   block:
     - name: Check for curl
       ansible.builtin.command: curl --version
-      register: _uv_curl
+      register: _astral_uv_curl
       changed_when: false
       failed_when: false
       check_mode: false
@@ -43,7 +43,7 @@
 
     # RHEL family ships curl-minimal, which conflicts with the curl package.
     - name: Ensure curl is installed
-      when: _uv_curl.rc != 0
+      when: _astral_uv_curl.rc != 0
       ansible.builtin.package:
         name: curl
         state: present
@@ -52,36 +52,36 @@
 
     - name: Build installer URL
       ansible.builtin.set_fact:
-        _uv_installer_url: >-
-          {{ (uv_version == 'latest') | ternary(
+        _astral_uv_installer_url: >-
+          {{ (astral_uv_version == 'latest') | ternary(
              'https://astral.sh/uv/install.sh',
-             'https://astral.sh/uv/' ~ uv_version ~ '/install.sh') }}
+             'https://astral.sh/uv/' ~ astral_uv_version ~ '/install.sh') }}
       tags: [astral_uv]
 
     - name: Run uv installer
       ansible.builtin.shell:
-        cmd: "curl -LsSf {{ _uv_installer_url }} | sh"
+        cmd: "curl -LsSf {{ _astral_uv_installer_url }} | sh"
       environment:
-        UV_INSTALL_DIR: "{{ uv_install_dir }}"
-        UV_NO_MODIFY_PATH: "{{ uv_modify_path | bool | ternary('0', '1') }}"
+        UV_INSTALL_DIR: "{{ astral_uv_install_dir }}"
+        UV_NO_MODIFY_PATH: "{{ astral_uv_modify_path | bool | ternary('0', '1') }}"
       args:
         executable: /bin/bash
-      register: _uv_install_result
+      register: _astral_uv_install_result
       changed_when: true
       tags: [astral_uv]
 
     - name: Verify installation
       ansible.builtin.command:
-        cmd: "{{ uv_install_dir }}/uv --version"
-      register: _uv_verify
+        cmd: "{{ astral_uv_install_dir }}/uv --version"
+      register: _astral_uv_verify
       changed_when: false
       tags: [astral_uv]
 
 - name: Display installation status
   ansible.builtin.debug:
     msg: >-
-      uv {{ _uv_verify.stdout | default(_uv_current_version.stdout | default('unknown')) }}
-      {{ _uv_needs_install | bool | ternary('installed', 'already present') }}
-      at {{ uv_install_dir }}/uv
+      uv {{ _astral_uv_verify.stdout | default(_astral_uv_current_version.stdout | default('unknown')) }}
+      {{ _astral_uv_needs_install | bool | ternary('installed', 'already present') }}
+      at {{ astral_uv_install_dir }}/uv
     verbosity: 0
   tags: [astral_uv]
