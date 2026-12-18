@@ -56,6 +56,11 @@ jobs:
             echo "$tag is already released."
           else
             git fetch -q --depth 1 origin tag "$tag"
+            # An unreleased tag on another commit means that commit failed: move it here.
+            if [ "$(git rev-parse "$tag^{commit}")" != "$GITHUB_SHA" ]; then
+              gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" \
+                -f sha="$GITHUB_SHA" -F force=true
+            fi
             gh release create "$tag" --verify-tag --generate-notes \
-              --notes "$(git log -1 --format=%B "$tag^{commit}")"
+              --notes "$(git log -1 --format=%B "$GITHUB_SHA")"
           fi
