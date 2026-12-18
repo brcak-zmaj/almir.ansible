@@ -117,11 +117,11 @@ proxmox_upgrade_reboot_timeout: 1800
 proxmox_ksm_tuning_enabled: false
 # The first tier whose max_ram_gb is not below the host's RAM applies.
 proxmox_ksm_tiers:
-  - {max_ram_gb: 16, thres_coef: 50, sleep_msec: 80}
-  - {max_ram_gb: 32, thres_coef: 40, sleep_msec: 60}
-  - {max_ram_gb: 64, thres_coef: 30, sleep_msec: 40}
-  - {max_ram_gb: 128, thres_coef: 20, sleep_msec: 20}
-  - {max_ram_gb: 1048576, thres_coef: 10, sleep_msec: 10}
+  - { max_ram_gb: 16, thres_coef: 50, sleep_msec: 80 }
+  - { max_ram_gb: 32, thres_coef: 40, sleep_msec: 60 }
+  - { max_ram_gb: 64, thres_coef: 30, sleep_msec: 40 }
+  - { max_ram_gb: 128, thres_coef: 20, sleep_msec: 20 }
+  - { max_ram_gb: 1048576, thres_coef: 10, sleep_msec: 10 }
 proxmox_ksm_tier: >-
   {{ proxmox_ksm_tiers
      | selectattr('max_ram_gb', 'ge', (ansible_facts['memtotal_mb'] / 1024) | int)

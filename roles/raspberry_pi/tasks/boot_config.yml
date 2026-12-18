@@ -12,7 +12,7 @@
   ansible.builtin.file:
     path: "{{ rpi_boot_config_file }}"
     state: touch
-    mode: '0644'
+    mode: "0644"
   when: not config_txt_exists.stat.exists
 
 - name: Configure GPU memory split

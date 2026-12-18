@@ -1,4 +1,4 @@
-
+---
 - name: Install Konsole | Prep
   ansible.builtin.package:
     name: konsole
@@ -10,7 +10,7 @@
     state: directory
     owner: "{{ user }}"
     group: "{{ user }}"
-    mode: '0755'
+    mode: "0755"
 
 - name: Copy over Konsole config | Prep
   ansible.builtin.template:
@@ -18,4 +18,4 @@
     dest: "{{ home_dir }}/.config/konsolerc"
     owner: "{{ user }}"
     group: "{{ user }}"
-    mode: '0644'
+    mode: "0644"

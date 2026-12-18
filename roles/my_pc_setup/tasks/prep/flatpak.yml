@@ -1,3 +1,4 @@
+---
 - name: Add flatpak support | Prep
   ansible.builtin.package:
     name: flatpak

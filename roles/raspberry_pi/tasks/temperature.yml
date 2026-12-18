@@ -13,7 +13,7 @@
   ansible.builtin.template:
     src: temp_monitor.sh.j2
     dest: /usr/local/bin/rpi-temp-monitor.sh
-    mode: '0755'
+    mode: "0755"
     owner: root
     group: root
 
@@ -28,7 +28,6 @@
   ansible.builtin.file:
     path: /var/log/rpi-temp
     state: directory
-    mode: '0755'
+    mode: "0755"
     owner: root
     group: root
-

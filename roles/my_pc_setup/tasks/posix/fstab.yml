@@ -1,9 +1,9 @@
-
+---
 - name: Create mount point directories | Posix
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
-    mode: '0777'
+    mode: "0777"
   loop: "{{ mount_point_directories }}"
 
 - name: Mount SMB volumes | Posix

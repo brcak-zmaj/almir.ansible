@@ -5,13 +5,12 @@
   ansible.builtin.file:
     path: /etc/logrotate.d
     state: directory
-    mode: '0755'
+    mode: "0755"
 
 - name: Create general logrotate configuration
   ansible.builtin.template:
     src: logrotate.conf.j2
     dest: /etc/logrotate.d/rpi-general
-    mode: '0644'
+    mode: "0644"
     owner: root
     group: root
-

@@ -114,6 +114,13 @@
     - nut-config
 
 - name: Configure firewall for NUT server
+  when:
+    - nut_firewall_enabled | bool
+    - nut_mode == 'netserver'
+  tags:
+    - nut
+    - nut-config
+    - nut-firewall
   block:
     - name: Open NUT port in firewall (firewalld)
       ansible.posix.firewalld:
@@ -130,10 +137,3 @@
         proto: tcp
         rule: allow
       when: ansible_facts['os_family'] == 'Debian'
-  when:
-    - nut_firewall_enabled | bool
-    - nut_mode == 'netserver'
-  tags:
-    - nut
-    - nut-config
-    - nut-firewall

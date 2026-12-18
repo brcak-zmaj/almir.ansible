@@ -14,7 +14,7 @@
   ansible.builtin.file:
     path: "{{ olivetin_download_dir }}"
     state: directory
-    mode: '0755'
+    mode: "0755"
   become: true
 
 - name: Download OliveTin, verified against the release checksums
@@ -22,7 +22,7 @@
     url: "{{ olivetin_release_url }}/{{ olivetin_release_file }}"
     dest: "{{ olivetin_download_dir }}/{{ olivetin_release_file }}"
     checksum: "sha256:{{ olivetin_release_url }}/checksums.txt"
-    mode: '0644'
+    mode: "0644"
     timeout: 60
   become: true
   register: olivetin_download

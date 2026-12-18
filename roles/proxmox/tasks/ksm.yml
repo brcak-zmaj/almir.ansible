@@ -12,11 +12,11 @@
     - name: Tune ksmtuned for the installed memory
       ansible.builtin.lineinfile:
         path: /etc/ksmtuned.conf
-        regexp: '^#?\s*{{ item.key }}='
+        regexp: "^#?\\s*{{ item.key }}="
         line: "{{ item.key }}={{ item.value }}"
       loop:
-        - {key: KSM_THRES_COEF, value: "{{ proxmox_ksm_thres_coef }}"}
-        - {key: KSM_SLEEP_MSEC, value: "{{ proxmox_ksm_sleep_msec }}"}
+        - { key: KSM_THRES_COEF, value: "{{ proxmox_ksm_thres_coef }}" }
+        - { key: KSM_SLEEP_MSEC, value: "{{ proxmox_ksm_sleep_msec }}" }
       notify: Restart ksmtuned
 
     - name: Enable ksmtuned

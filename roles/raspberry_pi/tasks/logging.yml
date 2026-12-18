@@ -6,14 +6,14 @@
   ansible.builtin.file:
     path: /etc/systemd/journald.conf.d
     state: directory
-    mode: '0755'
+    mode: "0755"
   when: rpi_journald_enable | bool
 
 - name: Configure systemd journald
   ansible.builtin.template:
     src: journald.conf.j2
     dest: /etc/systemd/journald.conf.d/99-rpi-optimize.conf
-    mode: '0644'
+    mode: "0644"
     owner: root
     group: root
   when: rpi_journald_enable | bool

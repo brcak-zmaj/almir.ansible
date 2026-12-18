@@ -16,7 +16,7 @@
       LANG=en_US.UTF-8
       LC_ALL=en_US.UTF-8
     dest: /etc/default/locale
-    mode: '0644'
+    mode: "0644"
   when: ansible_os_family == "Debian"
 
 # Locale Configuration for RedHat-based systems
@@ -34,7 +34,7 @@
       LANG=en_US.UTF-8
       LC_ALL=en_US.UTF-8
     dest: /etc/locale.conf
-    mode: '0644'
+    mode: "0644"
   when: ansible_os_family == "RedHat"
 
 - name: Verify locale settings | Locales

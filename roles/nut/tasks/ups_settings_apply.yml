@@ -33,7 +33,8 @@
 - name: "Build effective settings list [{{ _current_ups }}]"
   ansible.builtin.set_fact:
     _effective_settings: >-
-      {{ nut_ups_settings | default([]) | rejectattr('variable', 'in', (_current_ups_settings | default([]) | map(attribute='variable') | list)) | list + (_current_ups_settings | default([])) }}
+      {{ nut_ups_settings | default([]) | rejectattr('variable', 'in', (_current_ups_settings | default([]) | map(attribute='variable') | list)) | list + (_current_ups_settings
+      | default([])) }}
 
 - name: "Apply settings to UPS [{{ _current_ups }}]"
   ansible.builtin.command:

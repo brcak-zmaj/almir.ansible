@@ -1,4 +1,4 @@
-
+---
 - name: Set GNOME desktop background settings using dconf | Background
   become_user: "{{ user }}"
   community.general.dconf:
@@ -18,7 +18,7 @@
     dest: "{{ wallpaper_dest }}/wallpaper.png"
     owner: "{{ user }}"
     group: "{{ user }}"
-    mode: '0644'
+    mode: "0644"
   when: wallpaper is defined and wallpaper == true
 
 - name: Set picture URI for GNOME desktop background | Background

@@ -16,7 +16,7 @@
   ansible.builtin.file:
     path: "{{ kiwix_config_dir }}"
     state: directory
-    mode: '0755'
+    mode: "0755"
     owner: "{{ kiwix_user }}"
     group: "{{ kiwix_user }}"
 
@@ -28,6 +28,6 @@
     option: dir
     value: "{{ kiwix_install_path }}/zim_files"
     no_extra_spaces: true
-    mode: '0644'
+    mode: "0644"
     owner: "{{ kiwix_user }}"
     group: "{{ kiwix_user }}"

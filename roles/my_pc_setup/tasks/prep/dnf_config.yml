@@ -1,4 +1,4 @@
-
+---
 - name: Install dnf-automatic
   become: true
   ansible.builtin.dnf:
@@ -12,7 +12,7 @@
     dest: /etc/dnf/automatic.conf
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
 
 - name: Enable and start dnf-automatic.timer
   become: true

@@ -13,10 +13,10 @@ kiwix_install_method: >-
      and ansible_facts['distribution'] != 'Fedora' else 'package' }}
 
 # zim_urls.txt on the controller, copied to <install_path>/zim_files/
-kiwix_local_urls_file: null
+kiwix_local_urls_file:
 
 # Directory on the target with already-downloaded ZIM files to copy in
-kiwix_zim_source_custom: null
+kiwix_zim_source_custom:
 
 # Package installation (Debian/Ubuntu name it "kiwix")
 kiwix_package_name: "{{ 'kiwix' if ansible_facts['os_family'] == 'Debian' else 'kiwix-desktop' }}"

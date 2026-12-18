@@ -142,7 +142,7 @@
       {% else %}
       ✗ Failed to connect to {{ nut_client_ups_name }}@{{ nut_server_host }}
         Error: {{ _nut_client_test.stderr | default('Unknown error') }}
-        
+
         Troubleshooting:
         1. Verify NUT server is running: upsc {{ nut_client_ups_name }}@{{ nut_server_host }}
         2. Check firewall allows port {{ nut_server_port }}/tcp

@@ -24,7 +24,7 @@
   ansible.builtin.template:
     src: logrotate_syslog.j2
     dest: /etc/logrotate.d/rpi-syslog
-    mode: '0644'
+    mode: "0644"
     owner: root
     group: root
   when: rsyslog_check.rc == 0
@@ -38,4 +38,3 @@
     cmd: dpkg-divert --local --rename --divert /etc/logrotate.d/rsyslog.disabled-by-ansible /etc/logrotate.d/rsyslog
     creates: /etc/logrotate.d/rsyslog.disabled-by-ansible
   when: rsyslog_check.rc == 0
-

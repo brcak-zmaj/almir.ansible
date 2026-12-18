@@ -1,4 +1,4 @@
-
+---
 - name: Enable RPM Fusion repositories
   become: true
   ansible.builtin.shell: |
@@ -12,6 +12,6 @@
   ansible.builtin.dnf:
     name: ffmpeg
     state: present
-    allow_downgrade: yes
-    install_weak_deps: yes
+    allow_downgrade: true
+    install_weak_deps: true
     allowerasing: true

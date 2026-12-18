@@ -1,3 +1,4 @@
+---
 - name: Install Netdata dependencies | RHEL
   become: true
   ansible.builtin.dnf:

@@ -8,14 +8,14 @@
 
 - name: Ensure Remmina directory exists | Internet
   changed_when: false
-  file:
+  ansible.builtin.file:
     path: "{{ home_dir }}/.config/remmina"
     state: directory
     owner: "{{ user }}"
     group: "{{ user }}"
-    mode: '0755'
-    recurse: yes
- 
+    mode: "0755"
+    recurse: true
+
 - name: Copy over Remmina config | Internet
   changed_when: false
   ansible.builtin.template:

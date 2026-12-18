@@ -2,13 +2,13 @@
 - name: Include all vars files
   ansible.builtin.include_vars:
     file: "{{ item }}"
-    name: null
+    name:
   loop:
     - packages.yml
     - flatpak_vars.yml
     - bash_alias.yml
 
-# ---------------------------------------------------
+      # ---------------------------------------------------
 
       ## Check desktop env
 
@@ -25,12 +25,12 @@
   ansible.builtin.set_fact:
     desktop_environment: "{{ de_detect.stdout | trim }}"
 
-# ---------------------------------------------------
+      # ---------------------------------------------------
 
       # Include Tasks
 
 - name: Include grouped task files
-  include_tasks: "{{ item.file }}"
+  ansible.builtin.include_tasks: "{{ item.file }}"
   tags: "{{ item.tags | default(omit) }}"
   loop:
     - { file: "prep/_main.yml", tags: "package_mgmt" }
@@ -44,7 +44,7 @@
     - { file: "system/_main.yml", tags: "system,disable_services" }
     - { file: "virtualization/_main.yml" }
 
-# ---------------------------------------------------
+      # ---------------------------------------------------
 
       # Desktop Environment Tasks
 

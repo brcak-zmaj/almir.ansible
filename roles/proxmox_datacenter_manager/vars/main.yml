@@ -1,8 +1,8 @@
 ---
 proxmox_datacenter_manager_repositories:
-  - {name: enterprise, uris: "{{ proxmox_datacenter_manager_repo_enterprise_mirror }}"}
-  - {name: no-subscription, uris: "{{ proxmox_datacenter_manager_repo_mirror }}"}
-  - {name: test, uris: "{{ proxmox_datacenter_manager_repo_mirror }}"}
+  - { name: enterprise, uris: "{{ proxmox_datacenter_manager_repo_enterprise_mirror }}" }
+  - { name: no-subscription, uris: "{{ proxmox_datacenter_manager_repo_mirror }}" }
+  - { name: test, uris: "{{ proxmox_datacenter_manager_repo_mirror }}" }
 
 proxmox_datacenter_manager_api: "{{ proxmox_datacenter_manager_api_url }}/api2/json"
 proxmox_datacenter_manager_api_used: >-

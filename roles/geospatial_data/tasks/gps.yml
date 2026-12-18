@@ -6,8 +6,8 @@
       - gpsd
       - gpsd-clients
     state: present
-    update_cache: yes
-  become: yes
+    update_cache: true
+  become: true
 
 - name: Check if gpsd service exists
   ansible.builtin.systemd:
@@ -19,12 +19,12 @@
 - name: Configure gpsd device
   ansible.builtin.lineinfile:
     path: /etc/default/gpsd
-    regexp: '^DEVICES='
+    regexp: "^DEVICES="
     line: "DEVICES=\"{{ gpsd_device }}\""
-    create: yes
-    mode: '0644'
+    create: true
+    mode: "0644"
   when: gpsd_service_check.status is defined
-  become: yes
+  become: true
 
 - name: Configure gpsd service
   ansible.builtin.systemd:
@@ -32,5 +32,4 @@
     enabled: "{{ gpsd_enabled }}"
     state: stopped
   when: gpsd_service_check.status is defined
-  become: yes
-
+  become: true

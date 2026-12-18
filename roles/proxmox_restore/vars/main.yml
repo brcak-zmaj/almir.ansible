@@ -1,3 +1,16 @@
 ---
-proxmox_restore_entry_keys: [archive, from_vmid, snapshot, vmid, backup_storage, storage, pool, name,
-                             unique, overwrite, allow_identity_mismatch, bwlimit, live_restore, start]
+proxmox_restore_entry_keys:
+  - archive
+  - from_vmid
+  - snapshot
+  - vmid
+  - backup_storage
+  - storage
+  - pool
+  - name
+  - unique
+  - overwrite
+  - allow_identity_mismatch
+  - bwlimit
+  - live_restore
+  - start

@@ -1,4 +1,4 @@
-
+---
 - name: GNOME Interface | Set color scheme to prefer-dark
   become_user: "{{ user }}"
   community.general.dconf:
@@ -33,7 +33,9 @@
   become_user: "{{ user }}"
   community.general.dconf:
     key: /org/gnome/desktop/notifications/application-children
-    value: "['org-gnome-nautilus', 'gnome-power-panel', 'com-jagex-runescape', 'org-freedesktop-problems-applet', 'com-rtosta-zapzap', 'org-gnome-software', 'discord', 'net-thunderbird-thunderbird', 'org-clementine-player-clementine', 'net-pcsx2-pcsx2', 'org-gnome-extensions', 'brave-browser', 'gnome-about-panel', 'io-dbeaver-dbeavercommunity', 'org-gnome-texteditor', 'sublime-text', 'org-telegram-desktop', 'com-slack-slack', 'code', 'com-spotify-client', 'mullvad-browser']"
+    value: "['org-gnome-nautilus', 'gnome-power-panel', 'com-jagex-runescape', 'org-freedesktop-problems-applet', 'com-rtosta-zapzap', 'org-gnome-software', 'discord',
+      'net-thunderbird-thunderbird', 'org-clementine-player-clementine', 'net-pcsx2-pcsx2', 'org-gnome-extensions', 'brave-browser', 'gnome-about-panel', 'io-dbeaver-dbeavercommunity',
+      'org-gnome-texteditor', 'sublime-text', 'org-telegram-desktop', 'com-slack-slack', 'code', 'com-spotify-client', 'mullvad-browser']"
 
 - name: GNOME Notifications | gnome-power-panel
   become_user: "{{ user }}"
@@ -89,7 +91,7 @@
     state: directory
     owner: "{{ user }}"
     group: "{{ group }}"
-    mode: '0755'
+    mode: "0755"
   tags: [gnome, qt, wayland, input]
 
 - name: Qt Wayland IM fix | Override QT_IM_MODULES to bypass zwp_text_input_v3
@@ -97,7 +99,7 @@
     dest: "{{ home_dir }}/.config/environment.d/qt-im-fix.conf"
     owner: "{{ user }}"
     group: "{{ group }}"
-    mode: '0644'
+    mode: "0644"
     content: |
       # Bypass Qt6 zwp_text_input_v3 Wayland text input path.
       # GNOME Mutter sends null-surface leave events that corrupt Qt's IM focus state,

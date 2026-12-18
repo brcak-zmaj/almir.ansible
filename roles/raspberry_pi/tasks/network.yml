@@ -17,7 +17,7 @@
     regexp: "^wifi.powersave="
     line: "wifi.powersave={{ 2 if rpi_wifi_power_management | bool else 3 }}"
     create: true
-    mode: '0644'
+    mode: "0644"
   when: rpi_wifi_enable | bool
 
 - name: Configure Bluetooth

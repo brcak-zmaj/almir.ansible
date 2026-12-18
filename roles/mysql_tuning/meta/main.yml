@@ -8,4 +8,3 @@ galaxy_info:
 dependencies:
   - role: brcak_zmaj.almir_ansible.motd
     vars: {}
-

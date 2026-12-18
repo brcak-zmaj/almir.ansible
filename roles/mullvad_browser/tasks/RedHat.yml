@@ -5,6 +5,9 @@
   when:
     - mullvad_browser_add_repository | bool
     - mullvad_browser_state == 'present'
+  tags:
+    - mullvad_browser
+
   block:
     - name: Download Mullvad repository definition
       ansible.builtin.get_url:
@@ -12,16 +15,13 @@
         dest: "{{ mullvad_browser_rhel_repo_file }}"
         owner: root
         group: root
-        mode: '0644'
+        mode: "0644"
         force: true
 
     - name: Refresh DNF cache for Mullvad repository
       ansible.builtin.dnf:
         update_cache: true
       become: true
-  tags:
-    - mullvad_browser
-
 - name: Install Mullvad Browser package
   ansible.builtin.dnf:
     name: "{{ mullvad_browser_package }}"
@@ -33,6 +33,8 @@
 
 - name: Remove Mullvad Browser
   when: mullvad_browser_state == 'absent'
+  tags:
+    - mullvad_browser
   block:
     - name: Remove Mullvad Browser stable package
       ansible.builtin.dnf:
@@ -52,5 +54,3 @@
         state: absent
       become: true
       when: mullvad_browser_add_repository | bool
-  tags:
-    - mullvad_browser

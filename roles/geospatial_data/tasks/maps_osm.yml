@@ -6,25 +6,25 @@
     state: directory
     owner: "{{ user }}"
     group: "{{ user }}"
-    mode: '0755'
+    mode: "0755"
   when: osm_enabled
-  become: yes
+  become: true
 
 - name: Download OpenStreetMap PBF files from Geofabrik
   ansible.builtin.get_url:
     url: "{{ osm_extract_url }}/{{ item }}-latest.osm.pbf"
     dest: "{{ map_data_dir }}/osm/{{ item | replace('/', '_') }}-latest.osm.pbf"
-    mode: '0644'
+    mode: "0644"
     owner: "{{ user }}"
     group: "{{ user }}"
     timeout: 600
-    force: no
+    force: false
   loop: "{{ osm_regions | default([]) }}"
-  when: 
+  when:
     - osm_enabled
     - osm_download_regions
     - osm_regions | length > 0
-  become: yes
+  become: true
   loop_control:
     label: "{{ item }}"
 
@@ -32,18 +32,16 @@
   ansible.builtin.get_url:
     url: "{{ item }}"
     dest: "{{ map_data_dir }}/osm/{{ item | basename }}"
-    mode: '0644'
+    mode: "0644"
     owner: "{{ user }}"
     group: "{{ user }}"
     timeout: 3600
-    force: no
+    force: false
   loop: "{{ osm_pbf_files | default([]) }}"
-  when: 
+  when:
     - osm_enabled
     - osm_download_planet
     - osm_pbf_files | length > 0
-  become: yes
+  become: true
   loop_control:
     label: "{{ item | basename }}"
-
-

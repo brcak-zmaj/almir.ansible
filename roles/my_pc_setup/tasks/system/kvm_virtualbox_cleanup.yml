@@ -7,7 +7,7 @@
     content: "blacklist kvm_amd\n"
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
   when: ansible_hostname == 'garage-workstation'
   tags: [kvm, cleanup]
 

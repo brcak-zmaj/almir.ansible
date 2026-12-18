@@ -34,7 +34,7 @@
     create: true
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
   loop: "{{ postgresql_common_sysctl_settings + postgresql_debian_sysctl_settings }}"
   tags: [postgresql_tuning, sysctl]
 
@@ -45,6 +45,6 @@
     create: true
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
   loop: "{{ postgresql_user_limits }}"
   tags: [postgresql_tuning, limits]

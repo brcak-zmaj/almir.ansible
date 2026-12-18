@@ -5,17 +5,17 @@
     path: /usr/bin/flatpak
   register: flatpak_binary
   when: use_flatpak
-  become: yes
+  become: true
 
 - name: Install Flatpak
   ansible.builtin.package:
     name: flatpak
     state: present
-  when: 
+  when:
     - use_flatpak
     - install_flatpak
     - not flatpak_binary.stat.exists
-  become: yes
+  become: true
 
 - name: Add Flathub remote
   community.general.flatpak_remote:
@@ -23,8 +23,8 @@
     flatpakrepo_url: https://flathub.org/repo/flathub.flatpakrepo
     method: user
     state: present
-  when: 
+  when:
     - use_flatpak
     - add_flathub
   become_user: "{{ user }}"
-  become: yes
+  become: true

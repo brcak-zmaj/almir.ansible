@@ -45,7 +45,7 @@
         privsep: false
         comment: pve-exporter
     proxmox_acls:
-      - {path: /, role: PVEAuditor, user: "{{ proxmox_exporter_token_user }}"}
+      - { path: /, role: PVEAuditor, user: "{{ proxmox_exporter_token_user }}" }
     proxmox_token_secret_dir: "{{ proxmox_exporter_token_secret_file | dirname }}"
   when: proxmox_exporter_manage_token | bool
   tags: [proxmox_exporter]

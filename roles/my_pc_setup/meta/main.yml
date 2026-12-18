@@ -1,3 +1,4 @@
+---
 galaxy_info:
   author: Almir Zohorovic
   description: Setup and configure a development workstation.
@@ -7,4 +8,3 @@ galaxy_info:
 dependencies:
   - role: brcak_zmaj.almir_ansible.motd
     vars: {}
-

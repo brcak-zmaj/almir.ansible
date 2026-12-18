@@ -1,6 +1,6 @@
-
+---
 - name: Check if NVIDIA GPU is detected
-  command: lspci | grep -i nvidia
+  ansible.builtin.command: lspci | grep -i nvidia
   register: nvidia_gpu_check
   failed_when: false
   changed_when: false

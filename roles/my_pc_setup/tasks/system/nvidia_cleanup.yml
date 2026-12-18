@@ -26,8 +26,8 @@
 - name: Remove nouveau blacklist from GRUB (garage-workstation only)
   ansible.builtin.replace:
     path: /etc/default/grub
-    regexp: 'rd.driver.blacklist=nouveau modprobe.blacklist=nouveau'
-    replace: ''
+    regexp: "rd.driver.blacklist=nouveau modprobe.blacklist=nouveau"
+    replace: ""
   when: ansible_hostname == 'garage-workstation'
   notify: Regenerate GRUB configuration
   tags: [nvidia, cleanup]

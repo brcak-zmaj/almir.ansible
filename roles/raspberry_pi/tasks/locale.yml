@@ -2,7 +2,7 @@
 # Timezone and Locale Configuration
 
 - name: Configure timezone
-  ansible.builtin.timezone:
+  community.general.timezone:
     name: "{{ rpi_timezone }}"
 
 - name: Check if locale is already generated
@@ -31,4 +31,3 @@
     value: "{{ rpi_keyboard_layout }}"
     vtype: select
   failed_when: false
-

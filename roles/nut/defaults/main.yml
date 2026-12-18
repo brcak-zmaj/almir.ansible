@@ -268,16 +268,16 @@ nut_upsmon_notify_messages:
 # gracefully when the UPS battery is low.
 
 # NUT Server connection settings
-nut_server_host: ""              # IP or hostname of the NUT server (REQUIRED for client mode)
-nut_server_port: 3493            # Default NUT port
+nut_server_host: "" # IP or hostname of the NUT server (REQUIRED for client mode)
+nut_server_port: 3493 # Default NUT port
 
 # UPS to monitor on the remote server
-nut_client_ups_name: "ups"       # Name of UPS to monitor (as defined on server)
+nut_client_ups_name: "ups" # Name of UPS to monitor (as defined on server)
 
 # Authentication credentials for connecting to NUT server
 # Must match a user defined in upsd.users on the server with upsmon: secondary
 nut_client_username: "upsmon_remote"
-nut_client_password: ""          # REQUIRED - use vault or env lookup
+nut_client_password: "" # REQUIRED - use vault or env lookup
 
 # Client packages (minimal installation)
 nut_client_packages_debian:
@@ -286,8 +286,8 @@ nut_client_packages_redhat:
   - nut-client
 
 # Shutdown configuration
-nut_client_shutdown_delay: 0     # FINALDELAY in seconds before shutdown (for ordering)
-nut_client_shutdown_order: ""    # Documentation note (e.g., "1st - VMs")
+nut_client_shutdown_delay: 0 # FINALDELAY in seconds before shutdown (for ordering)
+nut_client_shutdown_order: "" # Documentation note (e.g., "1st - VMs")
 nut_client_shutdowncmd: "/sbin/shutdown -h +0"
 
 # Minimum supplies (usually 1 for clients monitoring single server UPS)

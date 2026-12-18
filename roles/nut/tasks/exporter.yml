@@ -86,7 +86,8 @@
 
     - name: Construct download URL
       ansible.builtin.set_fact:
-        _nut_exporter_download_url: "https://github.com/DRuggeri/nut_exporter/releases/download/v{{ _nut_exporter_resolved_version }}/nut_exporter-v{{ _nut_exporter_resolved_version }}-{{ _nut_exporter_os }}-{{ _nut_exporter_arch }}"
+        _nut_exporter_download_url: "https://github.com/DRuggeri/nut_exporter/releases/download/v{{ _nut_exporter_resolved_version }}/nut_exporter-v{{ _nut_exporter_resolved_version
+          }}-{{ _nut_exporter_os }}-{{ _nut_exporter_arch }}"
 
     - name: Ensure nut_exporter directory exists
       ansible.builtin.file:

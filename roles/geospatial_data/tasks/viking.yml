@@ -5,20 +5,20 @@
     method: user
     name: "app/org.viking.Viking/{{ flatpak_arch }}/stable"
     state: present
-  when: 
+  when:
     - use_flatpak
     - install_viking
   become_user: "{{ user }}"
-  become: yes
+  become: true
 
 - name: Install Viking via system package manager (if available)
   ansible.builtin.package:
     name: viking
     state: present
-    update_cache: yes
-  when: 
+    update_cache: true
+  when:
     - not use_flatpak
     - install_viking
-  become: yes
-  ignore_errors: yes
+  become: true
+  ignore_errors: true
   register: viking_package_install

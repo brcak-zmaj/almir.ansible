@@ -3,6 +3,9 @@
 
 - name: Install Mullvad Browser repository and package
   when: mullvad_browser_state == 'present'
+  tags:
+    - mullvad_browser
+
   block:
     - name: Ensure apt keyrings directory exists
       ansible.builtin.file:
@@ -10,7 +13,7 @@
         state: directory
         owner: root
         group: root
-        mode: '0755'
+        mode: "0755"
       become: true
 
     - name: Download Mullvad signing key
@@ -19,7 +22,7 @@
         dest: "{{ mullvad_browser_debian_keyring_path }}"
         owner: root
         group: root
-        mode: '0644'
+        mode: "0644"
       become: true
       when: mullvad_browser_add_repository | bool
 
@@ -34,7 +37,8 @@
 
     - name: Add Mullvad apt repository
       ansible.builtin.apt_repository:
-        repo: "deb [signed-by={{ mullvad_browser_debian_keyring_path }} arch={{ ansible_architecture | replace('x86_64', 'amd64') | replace('aarch64', 'arm64') }}] {{ mullvad_browser_debian_repo_url }} stable main"
+        repo: "deb [signed-by={{ mullvad_browser_debian_keyring_path }} arch={{ ansible_architecture | replace('x86_64', 'amd64') | replace('aarch64', 'arm64') }}]
+          {{ mullvad_browser_debian_repo_url }} stable main"
         filename: mullvad
         state: present
       become: true
@@ -51,11 +55,10 @@
         name: "{{ mullvad_browser_package }}"
         state: present
       become: true
-  tags:
-    - mullvad_browser
-
 - name: Remove Mullvad Browser
   when: mullvad_browser_state == 'absent'
+  tags:
+    - mullvad_browser
   block:
     - name: Remove Mullvad Browser stable package
       ansible.builtin.apt:
@@ -73,7 +76,8 @@
 
     - name: Remove Mullvad apt repository
       ansible.builtin.apt_repository:
-        repo: "deb [signed-by={{ mullvad_browser_debian_keyring_path }} arch={{ ansible_architecture | replace('x86_64', 'amd64') | replace('aarch64', 'arm64') }}] {{ mullvad_browser_debian_repo_url }} stable main"
+        repo: "deb [signed-by={{ mullvad_browser_debian_keyring_path }} arch={{ ansible_architecture | replace('x86_64', 'amd64') | replace('aarch64', 'arm64') }}]
+          {{ mullvad_browser_debian_repo_url }} stable main"
         filename: mullvad
         state: absent
       become: true
@@ -91,5 +95,3 @@
         path: "{{ mullvad_browser_debian_repo_file }}"
         state: absent
       become: true
-  tags:
-    - mullvad_browser

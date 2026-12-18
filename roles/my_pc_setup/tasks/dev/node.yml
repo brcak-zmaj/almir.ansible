@@ -13,7 +13,7 @@
     global: true
     state: "{{ 'present' if node else 'absent' }}"
   loop: "{{ global_npm_packages }}"
-  when: 
+  when:
     - node is defined
     - node | bool
     - nodejs_install is succeeded

@@ -328,10 +328,11 @@
       Netdata is accessible at:
       - Root URL (landing page): http://{{ ansible_default_ipv4.address }}:{{ netdata_web_port }} or http://{{ inventory_hostname }}:{{ netdata_web_port }}
       {% if netdata_enable_anonymous_dashboard | bool %}
-      - Dashboard (anonymous, bypasses landing page): http://{{ ansible_default_ipv4.address }}:{{ netdata_web_port }}/v3 or http://{{ inventory_hostname }}:{{ netdata_web_port }}/v3
+      - Dashboard (anonymous, bypasses landing page): http://{{ ansible_default_ipv4.address }}:{{ netdata_web_port }}/v3 or http://{{ inventory_hostname }}:{{ netdata_web_port
+      }}/v3
       {% endif %}
   when:
     - netdata_install_enabled | bool
     - netdata_check.stat.exists | default(false)
     - ansible_default_ipv4.address is defined
-  tags: netdata 
+  tags: netdata

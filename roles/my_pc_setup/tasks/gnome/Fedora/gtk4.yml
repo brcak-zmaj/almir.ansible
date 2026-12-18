@@ -1,4 +1,4 @@
-
+---
 - name: Set GTK4 Color Chooser selected color | GTK
   become_user: "{{ user }}"
   community.general.dconf:

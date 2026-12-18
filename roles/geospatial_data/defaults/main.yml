@@ -13,26 +13,26 @@ data_dir: "{{ home }}/data"
 # ============================================================================
 # TASK ENABLE/DISABLE FLAGS
 # ============================================================================
-install_geospatial_software: true   # Install geospatial software (QGIS, Marble, Viking)
-install_map_data: true              # Download offline map datasets
-install_gps_support: true           # Install GPS daemon and hardware support
+install_geospatial_software: true # Install geospatial software (QGIS, Marble, Viking)
+install_map_data: true # Download offline map datasets
+install_gps_support: true # Install GPS daemon and hardware support
 
 # ============================================================================
 # PACKAGE MANAGER CONFIGURATION
 # ============================================================================
-use_flatpak: true                   # Use Flatpak for software installation (preferred)
-                                    # If false, will attempt DNF installation where available
-install_flatpak: true               # Install Flatpak package manager
-add_flathub: true                   # Add Flathub repository
-verify_dependencies: true           # Verify installed dependencies
+use_flatpak: true # Use Flatpak for software installation (preferred)
+# If false, will attempt DNF installation where available
+install_flatpak: true # Install Flatpak package manager
+add_flathub: true # Add Flathub repository
+verify_dependencies: true # Verify installed dependencies
 
 # ============================================================================
 # GEOSPATIAL SOFTWARE INSTALLATION
 # ============================================================================
 # Individual software enable/disable flags (default: all true)
-install_qgis: true                   # Install QGIS Desktop
-install_marble: true                 # Install Marble Virtual Globe
-install_viking: true                 # Install Viking GPS Data Editor
+install_qgis: true # Install QGIS Desktop
+install_marble: true # Install Marble Virtual Globe
+install_viking: true # Install Viking GPS Data Editor
 
 # ============================================================================
 # MAP DATA CONFIGURATION
@@ -41,8 +41,8 @@ map_data_dir: "{{ data_dir }}/maps"
 
 # OpenStreetMap
 osm_enabled: true
-osm_download_regions: true          # Download regional extracts from Geofabrik
-osm_download_planet: false          # Download full planet file (~84GB)
+osm_download_regions: true # Download regional extracts from Geofabrik
+osm_download_planet: false # Download full planet file (~84GB)
 osm_regions:
   - "north-america"
   - "europe"
@@ -64,14 +64,14 @@ mbtiles_regions:
   - "north-america"
   - "europe"
 mbtiles_sources: []
-  # Example MBTiles sources (uncomment and configure as needed)
-  # - url: "https://example.com/maps/north-america.mbtiles"
-  #   name: "north-america"
-  # - url: "https://example.com/maps/europe.mbtiles"
-  #   name: "europe"
+# Example MBTiles sources (uncomment and configure as needed)
+# - url: "https://example.com/maps/north-america.mbtiles"
+#   name: "north-america"
+# - url: "https://example.com/maps/europe.mbtiles"
+#   name: "europe"
 
 # ============================================================================
 # GPS HARDWARE SUPPORT
 # ============================================================================
-gpsd_enabled: false                 # Service enabled by default?
-gpsd_device: "/dev/ttyUSB0"         # Default GPS device path
+gpsd_enabled: false # Service enabled by default?
+gpsd_device: "/dev/ttyUSB0" # Default GPS device path

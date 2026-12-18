@@ -76,7 +76,7 @@
     - name: Install the VirtualBox package
       ansible.builtin.dnf:
         name: "VirtualBox-{{ virtualbox_series }}"
-        state: latest  # noqa: package-latest
+        state: latest # noqa: package-latest
         allowerasing: true
 
 - name: Install from RPM Fusion
@@ -102,4 +102,4 @@
         name:
           - VirtualBox
           - akmod-VirtualBox
-        state: latest  # noqa: package-latest
+        state: latest # noqa: package-latest

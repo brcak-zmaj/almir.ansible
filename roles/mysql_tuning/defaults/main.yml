@@ -27,5 +27,5 @@ mysql_rhel_sysctl_settings: []
 
 # Increase resource limits for the MySQL user
 mysql_user_limits:
-  - { user: 'mysql', type: 'nofile', value: '65535' }
-  - { user: 'mysql', type: 'nproc', value: '16384' }
+  - { user: "mysql", type: "nofile", value: "65535" }
+  - { user: "mysql", type: "nproc", value: "16384" }

@@ -18,7 +18,7 @@
 # Restores the file when it was changed by something other than this role's
 # patch (when removing the notice), or by the patch (when keeping it).
 # The apt module cannot reinstall a package.
-- name: Restore the packaged web UI file  # noqa: command-instead-of-module no-handler
+- name: Restore the packaged web UI file # noqa: command-instead-of-module no-handler
   ansible.builtin.command: apt-get install --reinstall --yes proxmox-widget-toolkit
   when: >-
     'proxmoxlib.js' in proxmox_toolkit_verify.stdout

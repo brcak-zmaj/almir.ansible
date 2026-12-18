@@ -6,8 +6,8 @@
     state: directory
     owner: "{{ user }}"
     group: "{{ user }}"
-    mode: '0755'
-  become: yes
+    mode: "0755"
+  become: true
 
 - name: Include OpenStreetMap downloads
   ansible.builtin.include_tasks: maps_osm.yml

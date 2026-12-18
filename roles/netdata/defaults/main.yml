@@ -7,8 +7,8 @@
 netdata_install_enabled: true
 netdata_kickstart_url: "https://get.netdata.cloud/kickstart.sh"
 netdata_kickstart_script_path: "/tmp/netdata-kickstart.sh"
-netdata_web_port: 19999                    # Netdata web interface port
-kickstart_no_log: false                    # Hide sensitive kickstart output
+netdata_web_port: 19999 # Netdata web interface port
+kickstart_no_log: false # Hide sensitive kickstart output
 
 # ============================================================================
 # FILE PERMISSIONS AND PATHS
@@ -28,29 +28,29 @@ netdata_kickstart_script_mode: "0755"
 # MULTI-SERVICE CHECK CONFIGURATION
 # ============================================================================
 netdata_multi_services_check_enabled: true
-netdata_multi_services_list: []              # List of services to monitor
-                                             # Example: ["nginx", "mysql", "docker"]
+netdata_multi_services_list: [] # List of services to monitor
+# Example: ["nginx", "mysql", "docker"]
 
 # ============================================================================
 # CUSTOM ALARM CONFIGURATION
 # ============================================================================
 # Allow users to specify custom alarm files or directories to copy
 # These will be deployed BEFORE the default alarms
-netdata_custom_alarm_files: []               # List of custom alarm file paths to copy
-                                             # Example: ["/path/to/custom_alarm.conf"]
-netdata_custom_alarm_dir: ""                 # Directory containing custom alarm files (empty = disabled)
-                                             # Example: "/path/to/custom_alarms/"
-                                             # All .conf files in this directory will be copied
+netdata_custom_alarm_files: [] # List of custom alarm file paths to copy
+# Example: ["/path/to/custom_alarm.conf"]
+netdata_custom_alarm_dir: "" # Directory containing custom alarm files (empty = disabled)
+# Example: "/path/to/custom_alarms/"
+# All .conf files in this directory will be copied
 
 # ============================================================================
 # NETDATA.CONF CONFIGURATION
 # ============================================================================
 # Main configuration file management
-netdata_config_file_custom: ""                # Path to custom netdata.conf file (empty = use role template)
-                                              # Example: "/path/to/custom/netdata.conf"
-netdata_hostname: "{{ inventory_hostname }}"  # Override hostname in netdata.conf
-                                              # Example: "monitoring-server-01"
-netdata_enable_anonymous_dashboard: true      # Enable anonymous dashboard access (bypasses landing page)
+netdata_config_file_custom: "" # Path to custom netdata.conf file (empty = use role template)
+# Example: "/path/to/custom/netdata.conf"
+netdata_hostname: "{{ inventory_hostname }}" # Override hostname in netdata.conf
+# Example: "monitoring-server-01"
+netdata_enable_anonymous_dashboard: true # Enable anonymous dashboard access (bypasses landing page)
 
 # ============================================================================
 # DEPENDENCY PACKAGES
@@ -96,42 +96,42 @@ netdata_dependencies_debian:
 # KICKSTART SCRIPT PARAMETERS
 # ============================================================================
 # Directory Options
-netdata_install_prefix: ""                    # Custom install directory (empty = default)
-netdata_old_install_prefix: ""                # Clean previous install directory (empty = none)
+netdata_install_prefix: "" # Custom install directory (empty = default)
+netdata_old_install_prefix: "" # Clean previous install directory (empty = none)
 
 # Interactivity
 netdata_non_interactive: true
 netdata_interactive: false
 
 # Release Channel
-netdata_release_channel: "stable"             # Options: "stable" or "nightly"
-netdata_install_version: ""                   # Install specific version (empty = latest)
+netdata_release_channel: "stable" # Options: "stable" or "nightly"
+netdata_install_version: "" # Install specific version (empty = latest)
 
 # Auto-Updates
-netdata_auto_update: true                     # Enable automatic updates
-netdata_no_updates: false                     # Disable updates
+netdata_auto_update: true # Enable automatic updates
+netdata_no_updates: false # Disable updates
 
 # Netdata Cloud Connection
-netdata_claim_token: ""                       # Claim token for Netdata Cloud (empty = not connected)
-netdata_claim_rooms: ""                       # Assign node to specific Cloud Rooms (comma-separated, empty = default)
+netdata_claim_token: "" # Claim token for Netdata Cloud (empty = not connected)
+netdata_claim_rooms: "" # Assign node to specific Cloud Rooms (comma-separated, empty = default)
 
 # Telemetry
-netdata_disable_telemetry: true              # Disable telemetry
+netdata_disable_telemetry: true # Disable telemetry
 
 # Reinstall/Uninstall
-netdata_reinstall: false                      # Reinstall existing Netdata
-netdata_uninstall: false                      # Uninstall Netdata completely
+netdata_reinstall: false # Reinstall existing Netdata
+netdata_uninstall: false # Uninstall Netdata completely
 
 # ============================================================================
 # ENVIRONMENT VARIABLES FOR KICKSTART
 # ============================================================================
-netdata_tmpdir: ""                            # Temporary directory (empty = system default)
-netdata_rootcmd: ""                           # Command for root privileges (empty = auto-detect)
+netdata_tmpdir: "" # Temporary directory (empty = system default)
+netdata_rootcmd: "" # Command for root privileges (empty = auto-detect)
 
 # ============================================================================
 # NETDATA CLOUD CONFIGURATION
 # ============================================================================
-netdata_cloud_enabled: false                  # Enable Netdata Cloud connection
+netdata_cloud_enabled: false # Enable Netdata Cloud connection
 netdata_cloud_claim_token: "{{ lookup('env', 'NETDATA_CLAIM_TOKEN') | default('', true) }}"
 
 # ============================================================================
@@ -147,16 +147,16 @@ netdata_smtp_server: "{{ lookup('env', 'NETDATA_SMTP_SERVER') | default('', true
 netdata_smtp_port: "{{ lookup('env', 'NETDATA_SMTP_PORT') | default('587', true) }}"
 netdata_smtp_user: "{{ lookup('env', 'NETDATA_SMTP_USER') | default('', true) }}"
 netdata_smtp_password: "{{ lookup('env', 'NETDATA_SMTP_PASSWORD') | default('', true) }}"
-netdata_smtp_ssl: true                        # Use SSL/TLS for SMTP
-netdata_smtp_starttls: true                   # Use STARTTLS
+netdata_smtp_ssl: true # Use SSL/TLS for SMTP
+netdata_smtp_starttls: true # Use STARTTLS
 
 # Slack Notification Settings
 netdata_slack_enabled: false
 netdata_slack_webhook_url: "{{ lookup('env', 'NETDATA_SLACK_WEBHOOK_URL') | default('', true) }}"
 netdata_slack_channel: "{{ lookup('env', 'NETDATA_SLACK_CHANNEL') | default('#netdata', true) }}"
-netdata_slack_username: "Netdata"             # Bot username
+netdata_slack_username: "Netdata" # Bot username
 netdata_slack_icon_emoji: ":chart_with_upwards_trend:"
-netdata_slack_send_resolved: true             # Send clear notifications
+netdata_slack_send_resolved: true # Send clear notifications
 
 # Discord Notification Settings
 netdata_discord_enabled: false
@@ -174,8 +174,8 @@ netdata_pagerduty_send_resolved: true
 # Custom Webhook Notification Settings
 netdata_webhook_enabled: false
 netdata_webhook_url: "{{ lookup('env', 'NETDATA_WEBHOOK_URL') | default('', true) }}"
-netdata_webhook_method: "POST"                # HTTP method
-netdata_webhook_headers: {}                   # Custom headers as dictionary
+netdata_webhook_method: "POST" # HTTP method
+netdata_webhook_headers: {} # Custom headers as dictionary
 netdata_webhook_timeout: 10
 
 # Telegram Notification Settings
@@ -236,9 +236,9 @@ netdata_memory_crit_threshold: 95
 netdata_memory_lookup_period: "-15m"
 netdata_memory_every: "1m"
 netdata_memory_delay: "up 5m down 15m multiplier 1.5 max 1h"
-netdata_memory_trigger_enabled: false       # Enable memory trigger script
-netdata_memory_trigger_threshold: 80        # Threshold for trigger script
-netdata_memory_trigger_services:            # Services to restart on high memory
+netdata_memory_trigger_enabled: false # Enable memory trigger script
+netdata_memory_trigger_threshold: 80 # Threshold for trigger script
+netdata_memory_trigger_services: # Services to restart on high memory
   - netdata
 
 # Disk Usage Alerts
@@ -298,7 +298,7 @@ netdata_many_processes_every: "1m"
 netdata_many_processes_delay: "up 5m down 15m multiplier 1.5 max 1h"
 
 # Recent Reboot Alerts
-netdata_recent_reboot_enabled: true          # Enable recent reboot detection
+netdata_recent_reboot_enabled: true # Enable recent reboot detection
 netdata_recent_reboot_lookup_period: "-1h"
 netdata_recent_reboot_every: "5m"
 netdata_recent_reboot_delay: "up 0m down 1h"

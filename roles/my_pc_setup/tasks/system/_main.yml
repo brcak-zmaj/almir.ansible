@@ -1,5 +1,6 @@
+---
 # b43 firmware cleanup for garage-workstation only
-- name: b43 firmware cleanup (garage-workstation only)
+- name: B43 firmware cleanup (garage-workstation only)
   ansible.builtin.include_tasks: b43_firmware.yml
   when: ansible_hostname == 'garage-workstation'
   tags: [b43, firmware, cleanup]

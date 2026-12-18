@@ -1,4 +1,4 @@
-
+---
 - name: Set default column order in Nautilus list view | Nautilus
   become_user: "{{ user }}"
   community.general.dconf:

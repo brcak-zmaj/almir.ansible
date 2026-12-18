@@ -1,9 +1,11 @@
-
+---
 - name: GNOME App Folders | Set folder children
   become_user: "{{ user }}"
   community.general.dconf:
     key: /org/gnome/desktop/app-folders/folder-children
-    value: "['Utilities', 'YaST', 'Pardus', 'd48e5d24-feaf-4854-8214-0644eb706f87', 'b2fdf8f7-2b31-4fd1-bfda-a2ee8bedd8d4', 'f9abc26b-76b0-42bd-b474-a45cea59e5a3', '7efc5a72-b182-4c9d-82fa-99a327c3cf3a', 'cffb9d05-ad64-407b-8a7f-13e2958c3d57', '3c79ef2d-9662-4c5c-a65a-55f92fcc8384', 'System', '3f939857-24c1-4364-8767-e6c84eb9b48e', 'b1dd445c-7e66-439b-893c-64771b64b73f', '96753670-f1f8-48fb-94bd-181515224a3d', 'e487cb59-56bb-42a6-a621-30ee6a1ee8e6']"
+    value: "['Utilities', 'YaST', 'Pardus', 'd48e5d24-feaf-4854-8214-0644eb706f87', 'b2fdf8f7-2b31-4fd1-bfda-a2ee8bedd8d4', 'f9abc26b-76b0-42bd-b474-a45cea59e5a3',
+      '7efc5a72-b182-4c9d-82fa-99a327c3cf3a', 'cffb9d05-ad64-407b-8a7f-13e2958c3d57', '3c79ef2d-9662-4c5c-a65a-55f92fcc8384', 'System', '3f939857-24c1-4364-8767-e6c84eb9b48e',
+      'b1dd445c-7e66-439b-893c-64771b64b73f', '96753670-f1f8-48fb-94bd-181515224a3d', 'e487cb59-56bb-42a6-a621-30ee6a1ee8e6']"
 
 - name: App Folder | Snapshots apps
   become_user: "{{ user }}"
@@ -63,7 +65,8 @@
   become_user: "{{ user }}"
   community.general.dconf:
     key: /org/gnome/desktop/app-folders/folders/System/apps
-    value: "['org.gnome.baobab.desktop', 'org.gnome.DiskUtility.desktop', 'org.gnome.Logs.desktop', 'org.freedesktop.MalcontentControl.desktop', 'org.freedesktop.GnomeAbrt.desktop', 'org.gnome.SystemMonitor.desktop', 'org.gnome.tweaks.desktop', 'org.gnome.Extensions.desktop', 'org.gnome.Yelp.desktop', 'nvtop.desktop', 'org.gnome.Software.desktop']"
+    value: "['org.gnome.baobab.desktop', 'org.gnome.DiskUtility.desktop', 'org.gnome.Logs.desktop', 'org.freedesktop.MalcontentControl.desktop', 'org.freedesktop.GnomeAbrt.desktop',
+      'org.gnome.SystemMonitor.desktop', 'org.gnome.tweaks.desktop', 'org.gnome.Extensions.desktop', 'org.gnome.Yelp.desktop', 'nvtop.desktop', 'org.gnome.Software.desktop']"
 
 - name: App Folder | System name
   become_user: "{{ user }}"
@@ -81,7 +84,9 @@
   become_user: "{{ user }}"
   community.general.dconf:
     key: /org/gnome/desktop/app-folders/folders/Utilities/apps
-    value: "['org.fedoraproject.MediaWriter.desktop', 'gparted.desktop', 'org.bleachbit.BleachBit.desktop', 'org.gnome.Connections.desktop', 'org.gnome.Evince.desktop', 'org.gnome.font-viewer.desktop', 'org.gnome.Loupe.desktop', 'org.gnome.DiskUtility.desktop', 'org.gnome.baobab.desktop', 'org.freedesktop.MalcontentControl.desktop', 'org.freedesktop.GnomeAbrt.desktop', 'htop.desktop', 'com.github.artemanufrij.regextester.desktop', 'org.gnome.SystemMonitor.desktop']"
+    value: "['org.fedoraproject.MediaWriter.desktop', 'gparted.desktop', 'org.bleachbit.BleachBit.desktop', 'org.gnome.Connections.desktop', 'org.gnome.Evince.desktop',
+      'org.gnome.font-viewer.desktop', 'org.gnome.Loupe.desktop', 'org.gnome.DiskUtility.desktop', 'org.gnome.baobab.desktop', 'org.freedesktop.MalcontentControl.desktop',
+      'org.freedesktop.GnomeAbrt.desktop', 'htop.desktop', 'com.github.artemanufrij.regextester.desktop', 'org.gnome.SystemMonitor.desktop']"
 
 - name: App Folder | Utilities name
   become_user: "{{ user }}"
@@ -117,7 +122,8 @@
   become_user: "{{ user }}"
   community.general.dconf:
     key: /org/gnome/desktop/app-folders/folders/b2fdf8f7-2b31-4fd1-bfda-a2ee8bedd8d4/apps
-    value: "['net.shadps4.shadPS4.desktop', 'com.jagex.RuneScape.desktop', 'steam.desktop', 'net.pcsx2.PCSX2.desktop', 'app.xemu.xemu.desktop', 'info.beyondallreason.bar.desktop', 'com.github.k4zmu2a.spacecadetpinball.desktop']"
+    value: "['net.shadps4.shadPS4.desktop', 'com.jagex.RuneScape.desktop', 'steam.desktop', 'net.pcsx2.PCSX2.desktop', 'app.xemu.xemu.desktop', 'info.beyondallreason.bar.desktop',
+      'com.github.k4zmu2a.spacecadetpinball.desktop']"
 
 - name: App Folder | Games name
   become_user: "{{ user }}"
@@ -129,7 +135,8 @@
   become_user: "{{ user }}"
   community.general.dconf:
     key: /org/gnome/desktop/app-folders/folders/cffb9d05-ad64-407b-8a7f-13e2958c3d57/apps
-    value: "['org.gnome.gitlab.YaLTeR.VideoTrimmer.desktop', 'org.kde.kdenlive.desktop', 'io.gitlab.theevilskeleton.Upscaler.desktop', 'com.github.weclaw1.ImageRoll.desktop', 'org.gnome.Snapshot.desktop', 'org.darktable.Darktable.desktop']"
+    value: "['org.gnome.gitlab.YaLTeR.VideoTrimmer.desktop', 'org.kde.kdenlive.desktop', 'io.gitlab.theevilskeleton.Upscaler.desktop', 'com.github.weclaw1.ImageRoll.desktop',
+      'org.gnome.Snapshot.desktop', 'org.darktable.Darktable.desktop']"
 
 - name: App Folder | Media Editors name
   become_user: "{{ user }}"
@@ -147,7 +154,8 @@
   become_user: "{{ user }}"
   community.general.dconf:
     key: /org/gnome/desktop/app-folders/folders/d48e5d24-feaf-4854-8214-0644eb706f87/apps
-    value: "['libreoffice-calc.desktop', 'libreoffice-writer.desktop', 'libreoffice-impress.desktop', 'libreoffice-base.desktop', 'libreoffice-draw.desktop', 'libreoffice-math.desktop', 'net.code_industry.MasterPDFEditor.desktop', 'org.gnome.Papers.desktop', 'sublime_text.desktop', 'com.slack.Slack.desktop']"
+    value: "['libreoffice-calc.desktop', 'libreoffice-writer.desktop', 'libreoffice-impress.desktop', 'libreoffice-base.desktop', 'libreoffice-draw.desktop', 'libreoffice-math.desktop',
+      'net.code_industry.MasterPDFEditor.desktop', 'org.gnome.Papers.desktop', 'sublime_text.desktop', 'com.slack.Slack.desktop']"
 
 - name: App Folder | Office name
   become_user: "{{ user }}"
@@ -159,7 +167,8 @@
   become_user: "{{ user }}"
   community.general.dconf:
     key: /org/gnome/desktop/app-folders/folders/f9abc26b-76b0-42bd-b474-a45cea59e5a3/apps
-    value: "['wine-winecfg.desktop', 'wine-wineboot.desktop', 'wine-winefile.desktop', 'wine-winhelp.desktop', 'wine-oleview.desktop', 'wine-winemine.desktop', 'wine-uninstaller.desktop', 'wine-wordpad.desktop', 'wine-regedit.desktop', 'wine-notepad.desktop']"
+    value: "['wine-winecfg.desktop', 'wine-wineboot.desktop', 'wine-winefile.desktop', 'wine-winhelp.desktop', 'wine-oleview.desktop', 'wine-winemine.desktop', 'wine-uninstaller.desktop',
+      'wine-wordpad.desktop', 'wine-regedit.desktop', 'wine-notepad.desktop']"
 
 - name: App Folder | Wine name
   become_user: "{{ user }}"
@@ -207,7 +216,8 @@
   become_user: "{{ user }}"
   community.general.dconf:
     key: /org/gnome/desktop/app-folders/folders/96753670-f1f8-48fb-94bd-181515224a3d/apps
-    value: "['de.haeckerfelix.Shortwave.desktop', 'mpv.desktop', 'org.gnome.Decibels.desktop', 'org.gnome.Showtime.desktop', 'org.clementine_player.Clementine.desktop', 'io.github._0xzer0x.qurancompanion.desktop']"
+    value: "['de.haeckerfelix.Shortwave.desktop', 'mpv.desktop', 'org.gnome.Decibels.desktop', 'org.gnome.Showtime.desktop', 'org.clementine_player.Clementine.desktop',
+      'io.github._0xzer0x.qurancompanion.desktop']"
 
 - name: App Folder | Media name
   become_user: "{{ user }}"

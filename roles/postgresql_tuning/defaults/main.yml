@@ -7,8 +7,8 @@ postgresql_sysctl_tcp_fin_timeout: 30
 postgresql_sysctl_tcp_keepalive_time: 300
 postgresql_sysctl_tcp_tw_reuse: 1
 postgresql_sysctl_file_max: 2097152
-postgresql_sysctl_shmmax: 68719476736   # Fallback value (will be overridden by calculation)
-postgresql_sysctl_shmall: 4294967296      # Fallback value (will be overridden by calculation)
+postgresql_sysctl_shmmax: 68719476736 # Fallback value (will be overridden by calculation)
+postgresql_sysctl_shmall: 4294967296 # Fallback value (will be overridden by calculation)
 
 # Common sysctl settings to apply
 postgresql_common_sysctl_settings:
@@ -27,5 +27,5 @@ postgresql_rhel_sysctl_settings: []
 
 # Increase resource limits for the PostgreSQL user
 postgresql_user_limits:
-  - { user: 'postgres', type: 'nofile', value: '65535' }
-  - { user: 'postgres', type: 'nproc', value: '16384' }
+  - { user: "postgres", type: "nofile", value: "65535" }
+  - { user: "postgres", type: "nproc", value: "16384" }

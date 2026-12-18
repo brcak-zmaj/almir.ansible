@@ -1,4 +1,4 @@
-
+---
 - name: Software | boto | install package
   become_user: "{{ user }}"
   ansible.builtin.pip:

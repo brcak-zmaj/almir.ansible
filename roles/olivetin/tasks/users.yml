@@ -21,7 +21,7 @@
   ansible.builtin.file:
     path: "{{ olivetin_state_dir }}"
     state: directory
-    mode: '0700'
+    mode: "0700"
     owner: root
     group: root
   become: true

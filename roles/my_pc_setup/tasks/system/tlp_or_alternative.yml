@@ -34,6 +34,6 @@
     dest: /etc/tmpfiles.d/framework-battery.conf
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
   when: use_framework_battery_tweaks | default(false)
   tags: [battery, framework]

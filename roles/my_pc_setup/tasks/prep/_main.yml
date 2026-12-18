@@ -1,9 +1,8 @@
 ---
 
-
 #########################  General #########################
 
-- name: Remove preinstalled clutter from home directory | Prep 
+- name: Remove preinstalled clutter from home directory | Prep
   ansible.builtin.file:
     path: "{{ home_dir }}/{{ item }}"
     state: absent
@@ -13,7 +12,7 @@
   ansible.builtin.copy:
     src: "{{ ansible_os_family | lower }}_update.sh"
     dest: "{{ home_dir }}/update.sh"
-    mode: '0644'
+    mode: "0644"
 
 - name: Add multiple aliases to .bashrc | Prep
   ansible.builtin.lineinfile:
@@ -29,7 +28,7 @@
     state: directory
     owner: "{{ user }}"
     group: "{{ user }}"
-    mode: '0700'
+    mode: "0700"
 
 - name: Copy SSH public key to authorized_keys
   ansible.builtin.copy:
@@ -37,7 +36,7 @@
     dest: "{{ home_dir }}/.ssh/id_rsa.pub"
     owner: "{{ user }}"
     group: "{{ user }}"
-    mode: '0600'
+    mode: "0600"
 
 #########################  Packages #########################
 
@@ -54,7 +53,7 @@
     state: present
   loop: "{{ common_packages }}"
   when: utilities is defined and utilities == true
-  failed_when: false 
+  failed_when: false
 
 - name: Install Debian-specific Packages | Prep
   tags: [package_mgmt]
@@ -74,25 +73,25 @@
 
 - name: Include LibreOffice tasks | Prep
   tags: [package_mgmt]
-  include_tasks: "libreoffice.yml"
+  ansible.builtin.include_tasks: "libreoffice.yml"
 
 - name: Include Flatpak task | Prep
   tags: [package_mgmt]
-  include_tasks: flatpak.yml
+  ansible.builtin.include_tasks: flatpak.yml
 
 - name: Include konsole task | Prep
   tags: [package_mgmt]
-  include_tasks: konsole.yml
+  ansible.builtin.include_tasks: konsole.yml
 
 - name: Include Cron task | Prep
   tags: [package_mgmt]
-  include_tasks: cron.yml
+  ansible.builtin.include_tasks: cron.yml
 
 - name: Configure DNF Settings
-  include_tasks: dnf_config.yml
+  ansible.builtin.include_tasks: dnf_config.yml
 
 - name: Configure system locales | Prep
-  include_tasks: locales.yml
+  ansible.builtin.include_tasks: locales.yml
 
 - name: Include tasks for nvidia GPU
-  include_tasks: nvidia_gpu_drivers.yml
+  ansible.builtin.include_tasks: nvidia_gpu_drivers.yml

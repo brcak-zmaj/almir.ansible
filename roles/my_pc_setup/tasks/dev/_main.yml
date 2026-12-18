@@ -1,4 +1,4 @@
-
+---
 - name: Include boto tasks
   ansible.builtin.include_tasks: boto.yml
   when: boto is defined and boto | bool

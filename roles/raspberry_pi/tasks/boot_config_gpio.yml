@@ -7,4 +7,3 @@
     regexp: "^#?gpio="
     line: "gpio={{ rpi_gpio_pull }}"
     state: present
-

@@ -2,7 +2,7 @@
 # The cluster file system sets ownership and permissions itself, so none are
 # given here.
 - name: Create the directory for token secrets
-  ansible.builtin.file:  # noqa: risky-file-permissions
+  ansible.builtin.file: # noqa: risky-file-permissions
     path: "{{ proxmox_token_secret_dir }}"
     state: directory
   when: proxmox_tokens | length > 0
