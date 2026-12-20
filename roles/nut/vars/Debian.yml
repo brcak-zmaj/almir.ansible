@@ -9,8 +9,11 @@ _nut_server_service_default: "nut-server"
 _nut_monitor_service_default: "nut-monitor"
 
 # Optional scanner library packages for full nut-scanner functionality
+# Debian 13 and Ubuntu 24.04 renamed two of these with a t64 suffix.
+_nut_t64: "{{ (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13)
+  or (ansible_facts['distribution'] == 'Ubuntu' and ansible_facts['distribution_major_version'] | int >= 24) }}"
 _nut_optional_packages_debian:
-  - libsnmp40t64
-  - libneon27t64-gnutls
+  - "libsnmp40{{ 't64' if _nut_t64 else '' }}"
+  - "libneon27{{ 't64' if _nut_t64 else '' }}-gnutls"
   - libavahi-client3
   - libfreeipmi17

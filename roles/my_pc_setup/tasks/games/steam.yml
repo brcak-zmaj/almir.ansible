@@ -6,7 +6,7 @@
   when:
     - ansible_distribution == "Archlinux"
     - steam is defined
-    - steam == true
+    - steam | bool
 
 - name: Software | steam | enable multilib (arch)
   tags: steam, multilib
@@ -14,6 +14,7 @@
     state: "{{ 'present' if steam else 'absent' }}"
     backup: true
     path: /etc/pacman.conf
+    mode: "0644"
     marker: "# {mark} ANSIBLE MANAGED BLOCK MULTILIB"
     block: |
       [multilib]
@@ -21,9 +22,9 @@
   register: multilib
   when:
     - ansible_distribution == "Archlinux"
-    - manjaro.stat.exists == False
+    - not manjaro.stat.exists
     - steam is defined
-    - steam == true
+    - steam | bool
 
 - name: Software | steam | update cache (multilib added) (arch)
   tags: steam, multilib
@@ -33,7 +34,7 @@
     - multilib.changed
     - ansible_distribution == "Archlinux"
 
-- name: steam | Add multiarch (debian, ubuntu)
+- name: Steam | Add multiarch (debian, ubuntu)
   tags: steam, multiarch
   become: true
   ansible.builtin.lineinfile:
@@ -41,10 +42,11 @@
     regexp: "^i386"
     line: "i386"
     create: true
+    mode: "0644"
   when:
     - ansible_distribution in ['Debian', 'Ubuntu']
     - steam is defined
-    - steam == true
+    - steam | bool
 
 - name: Software | steam | accept license
   tags: gaming,steam
@@ -57,7 +59,7 @@
   when:
     - ansible_distribution in ["Debian", "Ubuntu"]
     - steam is defined
-    - steam == true
+    - steam | bool
 
 - name: Software | steam | install package
   tags: steam,steam
@@ -67,7 +69,7 @@
     name: steam
   when:
     - steam is defined
-    - steam == true
+    - steam | bool
 
 - name: Install vulkan drivers (debian, ubuntu, etc)
   tags: drivers,steam
@@ -78,4 +80,4 @@
   when:
     - ansible_distribution in ["Debian", "Pop!_OS", "Ubuntu"]
     - steam is defined
-    - steam == true
+    - steam | bool

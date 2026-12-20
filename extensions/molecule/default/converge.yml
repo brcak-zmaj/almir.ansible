@@ -7,3 +7,5 @@
     - brcak_zmaj.almir_ansible.astral_uv
     - brcak_zmaj.almir_ansible.debloat
     - brcak_zmaj.almir_ansible.mullvad_browser
+    - role: brcak_zmaj.almir_ansible.google_earth
+      when: ansible_facts['os_family'] == 'Debian'

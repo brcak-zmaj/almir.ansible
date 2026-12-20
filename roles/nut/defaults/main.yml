@@ -44,8 +44,7 @@ nut_packages_debian:
 # =============================================================================
 # FILE PATHS AND PERMISSIONS
 # =============================================================================
-nut_config_dir: "/etc/nut"
-nut_run_dir: "/run/nut"
+nut_config_dir: "{{ '/etc/ups' if ansible_facts['os_family'] == 'RedHat' else '/etc/nut' }}"
 nut_state_dir: "/var/lib/nut"
 
 nut_config_dir_mode: "0755"

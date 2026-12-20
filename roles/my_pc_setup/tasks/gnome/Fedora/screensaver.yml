@@ -1,5 +1,6 @@
 ---
 - name: Set GNOME screensaver settings | Screensaver
+  become: true
   become_user: "{{ user }}"
   community.general.dconf:
     key: "{{ item.key }}"

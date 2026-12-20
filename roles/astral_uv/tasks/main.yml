@@ -34,16 +34,14 @@
   when: _astral_uv_needs_install | bool
   block:
     - name: Check for curl
-      ansible.builtin.command: curl --version
+      ansible.builtin.stat:
+        path: /usr/bin/curl
       register: _astral_uv_curl
-      changed_when: false
-      failed_when: false
-      check_mode: false
       tags: [astral_uv, packages]
 
     # RHEL family ships curl-minimal, which conflicts with the curl package.
     - name: Ensure curl is installed
-      when: _astral_uv_curl.rc != 0
+      when: not _astral_uv_curl.stat.exists
       ansible.builtin.package:
         name: curl
         state: present
@@ -60,7 +58,7 @@
 
     - name: Run uv installer
       ansible.builtin.shell:
-        cmd: "curl -LsSf {{ _astral_uv_installer_url }} | sh"
+        cmd: "set -o pipefail && curl -LsSf {{ _astral_uv_installer_url }} | sh"  # noqa command-instead-of-module
       environment:
         UV_INSTALL_DIR: "{{ astral_uv_install_dir }}"
         UV_NO_MODIFY_PATH: "{{ astral_uv_modify_path | bool | ternary('0', '1') }}"

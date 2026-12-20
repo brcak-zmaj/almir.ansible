@@ -44,12 +44,6 @@
       become: true
       when: mullvad_browser_add_repository | bool
 
-    - name: Update apt cache
-      ansible.builtin.apt:
-        update_cache: true
-      become: true
-      when: mullvad_browser_add_repository | bool
-
     - name: Install Mullvad Browser package
       ansible.builtin.apt:
         name: "{{ mullvad_browser_package }}"

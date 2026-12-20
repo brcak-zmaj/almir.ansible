@@ -3,6 +3,15 @@
 # NUT Service Management Tasks
 # =============================================================================
 
+# The services are wanted by nut.target, which the RHEL family leaves disabled.
+- name: Enable the NUT target
+  ansible.builtin.systemd:
+    name: nut.target
+    enabled: "{{ nut_services_enabled | bool }}"
+  tags:
+    - nut
+    - nut-service
+
 - name: Enable and start NUT driver service
   ansible.builtin.systemd:
     name: "{{ nut_driver_service }}"

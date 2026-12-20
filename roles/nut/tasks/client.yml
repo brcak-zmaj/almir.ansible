@@ -109,9 +109,18 @@
 # =============================================================================
 # SERVICE MANAGEMENT
 # =============================================================================
-- name: Ensure nut-client service is enabled and started
+# The monitor is wanted by nut.target, which the RHEL family leaves disabled.
+- name: Enable the NUT target
   ansible.builtin.systemd:
-    name: nut-client
+    name: nut.target
+    enabled: true
+  tags:
+    - nut
+    - nut-client
+
+- name: Ensure the NUT monitor service is enabled and started
+  ansible.builtin.systemd:
+    name: nut-monitor
     enabled: true
     state: started
   tags:

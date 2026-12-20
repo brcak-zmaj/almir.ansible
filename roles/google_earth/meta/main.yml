@@ -1,8 +1,20 @@
 ---
 galaxy_info:
   author: Almir Zohorovic
-  description: Install Google Earth.
+  description: Install Google Earth Pro on Debian and Ubuntu.
   license: GPL-3.0-or-later
-  min_ansible_version: "2.9"
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+  galaxy_tags:
+    - desktop
+    - maps
 
 dependencies: []

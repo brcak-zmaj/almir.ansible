@@ -2,4 +2,4 @@
 
 - name: Include codecs tasks
   ansible.builtin.include_tasks: codecs.yml
-  when: codecs is defined and codecs == true
+  when: codecs is defined and codecs | bool

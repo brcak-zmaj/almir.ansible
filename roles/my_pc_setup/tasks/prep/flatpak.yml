@@ -6,6 +6,7 @@
 
 - name: Add flathub remote | Prep
   tags: packages,flatpak,workstation-packages
+  become: true
   become_user: "{{ user }}"
   community.general.flatpak_remote:
     name: flathub
@@ -14,6 +15,7 @@
     state: present
 
 - name: Install regular flatpak packages | Prep
+  become: true
   become_user: "{{ user }}"
   community.general.flatpak:
     method: user

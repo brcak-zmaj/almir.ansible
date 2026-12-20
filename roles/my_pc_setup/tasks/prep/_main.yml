@@ -52,7 +52,7 @@
     name: "{{ item }}"
     state: present
   loop: "{{ common_packages }}"
-  when: utilities is defined and utilities == true
+  when: utilities is defined and utilities | bool
   failed_when: false
 
 - name: Install Debian-specific Packages | Prep

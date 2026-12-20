@@ -15,7 +15,7 @@ This role provides comprehensive geospatial capabilities for Linux systems, incl
 
 ### Target System Requirements
 
-- **OS**: Linux distributions (tested on Fedora, RHEL, CentOS; should work on Debian/Ubuntu with package manager adjustments)
+- **OS**: Linux distributions (tested on Fedora, Debian, Ubuntu and Alma Linux 9)
 - **Access**: SSH access with sudo/root privileges
 - **Python**: Python 3 installed on target system
 - **Disk Space**: Sufficient space for map data downloads (varies by selected datasets)
@@ -108,7 +108,7 @@ All configuration variables are defined in `defaults/main.yml`. Key variables:
 |---------------|-------------|---------------|
 | `geospatial_data_install_geospatial_software` | Install geospatial software (QGIS, Marble, Viking) | `true` |
 | `geospatial_data_install_map_data` | Download offline map datasets | `true` |
-| `geospatial_data_install_gps_support` | Install GPS daemon and hardware support | `true` |
+| `geospatial_data_install_gps_support` | Install GPS daemon and hardware support | `true`, except on RHEL, Rocky and Alma, which have no `gpsd` package |
 
 ### Package Manager Configuration
 

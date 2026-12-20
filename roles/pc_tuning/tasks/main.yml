@@ -1,15 +1,4 @@
-
-
 ---
-- name: Ensure sysctl.d directory exists
-  ansible.builtin.file:
-    path: /etc/sysctl.d
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-  tags: [pc_tuning, sysctl]
-
 - name: Load BBR kernel module
   community.general.modprobe:
     name: tcp_bbr
@@ -21,21 +10,8 @@
   ansible.posix.sysctl:
     name: "{{ item.name }}"
     value: "{{ item.value }}"
-    state: present
-    reload: true
-  loop: "{{ pc_tuning_sysctl_settings }}"
-  tags: [pc_tuning, sysctl]
-
-- name: Persist workstation sysctl settings
-  ansible.builtin.lineinfile:
-    path: /etc/sysctl.d/99-workstation-tuning.conf
-    line: "{{ item.name }} = {{ item.value }}"
-    regexp: "^#?{{ item.name }}"
-    state: present
-    create: true
-    owner: root
-    group: root
-    mode: "0644"
+    sysctl_file: /etc/sysctl.d/99-workstation-tuning.conf
+    sysctl_set: true
   loop: "{{ pc_tuning_sysctl_settings }}"
   tags: [pc_tuning, sysctl]
 

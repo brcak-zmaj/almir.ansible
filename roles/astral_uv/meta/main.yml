@@ -33,7 +33,7 @@ galaxy_info:
     - python
     - uv
     - astral
-    - package_manager
+    - packagemanager
     - development
 
 collections:

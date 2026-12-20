@@ -3,7 +3,8 @@
 
 - name: Check if noatime is already configured for root mount
   ansible.builtin.shell:
-    cmd: grep -E '^(LABEL=|UUID=|/dev/)[^[:space:]]+[[:space:]]+/[[:space:]]+ext4' /etc/fstab | grep -q noatime
+    cmd: set -o pipefail; grep -E '^(LABEL=|UUID=|/dev/)[^[:space:]]+[[:space:]]+/[[:space:]]+ext4' /etc/fstab | grep -q noatime
+    executable: /bin/bash
   register: noatime_check
   changed_when: false
   failed_when: false

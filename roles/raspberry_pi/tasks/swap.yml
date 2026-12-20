@@ -23,7 +23,7 @@
     - item is defined
     - item != ""
   changed_when: true
-  ignore_errors: true
+  failed_when: false
 
 - name: Remove swap file if swap is disabled
   ansible.builtin.file:

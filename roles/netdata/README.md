@@ -115,7 +115,7 @@ You can customize the dependency lists by overriding these variables in your pla
 | `netdata_no_updates` | Disable updates | `false` |
 | `netdata_claim_token` | Claim token for Netdata Cloud | `""` |
 | `netdata_claim_rooms` | Assign node to Cloud Rooms (comma-separated) | `""` |
-| `netdata_disable_telemetry` | Disable telemetry | `false` |
+| `netdata_disable_telemetry` | Disable telemetry | `true` |
 | `netdata_reinstall` | Reinstall existing Netdata | `false` |
 | `netdata_uninstall` | Uninstall Netdata completely | `false` |
 

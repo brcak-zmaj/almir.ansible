@@ -1,15 +1,47 @@
 ---
-- name: Configure common kernel parameters for PostgreSQL
+- name: Apply kernel parameters for PostgreSQL
   ansible.posix.sysctl:
     name: "{{ item.name }}"
     value: "{{ item.value }}"
-    state: present
-    reload: false
-  loop: "{{ postgresql_common_sysctl_settings }}"
-  notify: Reload sysctl
+    sysctl_file: /etc/sysctl.d/99-postgresql.conf
+    sysctl_set: true
+  loop: >-
+    {{ postgresql_tuning_common_sysctl_settings
+       + (postgresql_tuning_debian_sysctl_settings if ansible_facts['os_family'] == 'Debian' else postgresql_tuning_rhel_sysctl_settings) }}
   tags: [postgresql_tuning, sysctl]
 
-- name: Include OS-specific PostgreSQL tuning tasks
-  ansible.builtin.include_tasks: "{{ ansible_os_family }}.yml"
-  when: ansible_os_family in ['RedHat', 'Debian']
-  tags: [postgresql_tuning]
+- name: Set login limits for PostgreSQL
+  ansible.builtin.lineinfile:
+    path: /etc/security/limits.d/postgresql.conf
+    regexp: "^{{ item.user }}\\s+(-\\s+)?{{ item.type }}\\s"
+    line: "{{ item.user }} - {{ item.type }} {{ item.value }}"
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ postgresql_tuning_user_limits }}"
+  tags: [postgresql_tuning, limits]
+
+# systemd services do not read limits.d. Applies from the next service restart.
+- name: Create the PostgreSQL service override directory
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ postgresql_tuning_service }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  tags: [postgresql_tuning, systemd, limits]
+
+- name: Set limits on the PostgreSQL service
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ postgresql_tuning_service }}.service.d/override.conf"
+    content: |
+      [Service]
+      {% for limit in postgresql_tuning_user_limits %}
+      Limit{{ limit.type | upper }}={{ limit.value }}
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+  tags: [postgresql_tuning, systemd, limits]

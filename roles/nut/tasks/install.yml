@@ -79,17 +79,6 @@
     - nut
     - nut-install
 
-- name: Ensure NUT run directory exists
-  ansible.builtin.file:
-    path: "{{ nut_run_dir }}"
-    state: directory
-    owner: nut
-    group: nut
-    mode: "0755"
-  tags:
-    - nut
-    - nut-install
-
 - name: Deploy udev rules for USB UPS devices
   ansible.builtin.template:
     src: 99-nut-ups.rules.j2

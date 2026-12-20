@@ -1,6 +1,7 @@
 ---
 
 - name: Set git global user.name
+  become: true
   become_user: "{{ user }}"
   community.general.git_config:
     name: user.name
@@ -8,6 +9,7 @@
     value: "{{ git_user_name }}"
 
 - name: Set git global user.email
+  become: true
   become_user: "{{ user }}"
   community.general.git_config:
     name: user.email
@@ -15,6 +17,7 @@
     value: "{{ git_user_email }}"
 
 - name: Set git global init.defaultBranch
+  become: true
   become_user: "{{ user }}"
   community.general.git_config:
     name: init.defaultBranch
@@ -22,6 +25,7 @@
     value: "{{ git_default_branch }}"
 
 - name: Set git global push.default
+  become: true
   become_user: "{{ user }}"
   community.general.git_config:
     name: push.default

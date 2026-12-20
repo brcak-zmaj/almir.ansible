@@ -15,7 +15,8 @@ geospatial_data_dir: "{{ geospatial_data_home }}/data"
 # ============================================================================
 geospatial_data_install_geospatial_software: true # Install geospatial software (QGIS, Marble, Viking)
 geospatial_data_install_map_data: true # Download offline map datasets
-geospatial_data_install_gps_support: true # Install GPS daemon and hardware support
+# Install GPS daemon and hardware support. gpsd is not packaged for RHEL, Rocky or Alma.
+geospatial_data_install_gps_support: "{{ ansible_facts['distribution'] == 'Fedora' or ansible_facts['os_family'] != 'RedHat' }}"
 
 # ============================================================================
 # PACKAGE MANAGER CONFIGURATION

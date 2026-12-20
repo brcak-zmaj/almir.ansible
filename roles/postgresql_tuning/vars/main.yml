@@ -1,0 +1,2 @@
+---
+postgresql_tuning_service: "{{ 'postgresql@' if ansible_facts['os_family'] == 'Debian' else 'postgresql' }}"

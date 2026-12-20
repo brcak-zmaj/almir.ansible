@@ -13,7 +13,8 @@
 Every push runs `ansible-lint` and a [Molecule](https://docs.ansible.com/projects/molecule/)
 test. Molecule applies `motd`, `cifs_utils`, `astral_uv`, `debloat` and
 `mullvad_browser` to Debian 13, Ubuntu 24.04, Rocky Linux 9 and Fedora 45
-containers, then applies them again and expects no changes. Roles that need a
+containers, and `google_earth` to the Debian and Ubuntu ones, then applies them
+again and expects no changes. Roles that need a
 real kernel or running services are not covered by these tests.
 
 To run the same checks locally (needs Docker):

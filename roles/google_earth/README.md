@@ -1,25 +1,18 @@
-<img src="https://raw.githubusercontent.com/geerlingguy/mac-dev-playbook/master/files/Mac-Dev-Playbook-Logo.png" width="250" height="156" alt="Playbook Logo" /> <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/e/e4/Google_Earth_icon.svg/120px-Google_Earth_icon.svg.png" width="250" height="156" alt="Google Earth Logo" />
-
-
-
 ## Ansible role - Google Earth
 
-This ansible role will Install google-earth on targets
+Installs Google Earth Pro from Google's official package. The package adds
+Google's apt repository, so normal system upgrades keep it current.
 
 ## Requirements
 
-- Ansible 2.13+
+- Debian or Ubuntu on x86_64
+- Run with `become: true`
 
 ## Role Variables
 
-| Variable Name         | Description                                                          | Default Value                                                       |
-|-----------------------|----------------------------------------------------------------------|---------------------------------------------------------------------|
-| `earth_repo`          | Google Earth Repository.                           | `deb [signed-by=/etc/apt/trusted.gpg.d/google.gpg arch=amd64] http://dl.google.com/linux/earth/deb/ stable main` |
-| `earth_repo_name`     | Google Earth Repository.                           | `/etc/apt/sources.list.d/google-earth-pro.list` |
-| `earth_gpg`           | Google Earth Pub Key.                              | `https://dl.google.com/linux/linux_signing_key.pub` |
-| `earth_gpg_key`       | Google Earth GPG Key.                              | `/etc/apt/trusted.gpg.d/google.gpg` |
-| `earth_pkg`           | Specify Google Earth package name.                 | `google-earth-pro-stable` |
-
+| Variable Name | Description | Default Value |
+|---|---|---|
+| `google_earth_package_url` | Package to install when Google Earth is missing | `https://dl.google.com/linux/direct/google-earth-pro-stable_current_amd64.deb` |
 
 ## Dependencies
 
@@ -39,10 +32,8 @@ ansible-galaxy collection install brcak_zmaj.almir_ansible
 - name: Install Google Earth
   hosts: all
   become: true
-  vars:
-
   roles:
-    - role: brcak_zmaj.almir_ansible.google-earth
+    - role: brcak_zmaj.almir_ansible.google_earth
 ```
 
 ## License

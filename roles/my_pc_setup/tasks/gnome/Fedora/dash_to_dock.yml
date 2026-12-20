@@ -64,6 +64,7 @@
     value: "true"
 
 - name: Disable GNOME Tweaks extensions notice
+  become: true
   become_user: "{{ user }}"
   community.general.dconf:
     key: /org/gnome/tweaks/show-extensions-notice

@@ -4,7 +4,7 @@
 # =============================================================================
 
 # Internal defaults for RedHat service names (prefixed with underscore)
-_nut_driver_service_default: "nut-driver"
+_nut_driver_service_default: "nut-driver.target"
 _nut_server_service_default: "nut-server"
 _nut_monitor_service_default: "nut-monitor"
 
@@ -13,4 +13,4 @@ _nut_optional_packages_redhat:
   - net-snmp-libs
   - neon
   - avahi-libs
-  - freeipmi-libs
+  - freeipmi
